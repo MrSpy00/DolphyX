@@ -8,7 +8,7 @@ Status legend: **Complete** · **Partial** · **Planned** · **Out of scope (def
 | Design | Monochrome OLED, 28dp cards, white pills, pixel art, Material `Surface` interactions | Complete | `Theme.kt`, `DolphyXComponents.kt` |
 | Personalisation | Light/dark/system, 6 accents + Material You, pixel font, UI scale, reduce motion | Complete | `SettingsScreen`, `Theme.kt` |
 | Functions | Containers/Tiles, Standard/Compact | Complete | `ToolsScreen` |
-| Localisation | Turkish + English, 540 keys | Complete | `values/`, `values-tr/` |
+| Localisation | Turkish + English, 545 keys | Complete | `values/`, `values-tr/` |
 | BLE | Scan, bonded-first, RSSI, OUI, GATT | Complete | `BleDiagnosticEngine` |
 | Chat | BLE GATT nearby chat with ECDH + AES-256-GCM, fingerprint UI, plaintext fallback | Complete | `BleChatEngine`, `ChatCrypto`, `ChatScreen` |
 | IR | 2,460 remotes / 58,766 signals, 45 categories | Complete | `IrDatabaseHelper`, `IrRemoteScreen` |

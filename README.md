@@ -72,7 +72,7 @@ Uygulama; kök (root) gerektirmeden BLE, kızılötesi, NFC, Bluetooth HID, yere
 - **Kişiselleştirme:** 6 vurgu + Material You (Rainbow varsayılan, Dolphy, Red, Green, Purple, Cyan), Flipper pixel font, %85–135 arayüz ölçeği, reduce motion, Functions Containers/Tiles ve Standard/Compact.
 - **Pixel sanat:** Aseprite ile üretilen logo, maskot ve banner (`px_logo.png`, `px_dolphin.png`, `px_scene.png`).
 - **Erişilebilirlik:** Edge-to-edge + `safeDrawingPadding()`, 48dp dokunma hedefleri, kesilmeyen metinler, sıfır emoji.
-- **Diller:** Türkçe ve İngilizce tam string eşitliği (540 anahtar).
+- **Diller:** Türkçe ve İngilizce tam string eşitliği (545 anahtar).
 
 ## Savunmacı Kapsam
 
@@ -194,7 +194,7 @@ The app brings BLE, infrared, NFC, Bluetooth HID, local networking, IPP printing
 - **Personalisation:** 6 accents + Material You (Rainbow default, Dolphy, Red, Green, Purple, Cyan), Flipper pixel font, 85–135% UI scale, reduce motion, Functions Containers/Tiles and Standard/Compact styles.
 - **Pixel art:** Aseprite-generated logo, mascot and banner (`px_logo.png`, `px_dolphin.png`, `px_scene.png`).
 - **Accessibility:** Edge-to-edge + `safeDrawingPadding()`, 48dp touch targets, no clipped text, zero emoji.
-- **Languages:** Full Turkish and English string parity (540 keys).
+- **Languages:** Full Turkish and English string parity (545 keys).
 
 ## Defensive Scope
 
