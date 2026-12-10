@@ -6,10 +6,10 @@
 .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-**Result:** 35/35 passing, 0 failures, 0 skipped.
+**Result:** 42/42 passing, 0 failures, 0 skipped.
 
-**Device verification (25 Nov 2026, v2.2.1):** 14 routes opened on Honor Magic `PTP-N49`
-(Android 16 / API 36) at 100% and 130% system font scale, in Turkish and English, dark and
+**Device verification (10 Dec 2026, v2.3.0):** 14 routes opened on Honor Magic `PTP-N49`
+(Android 17 / API 37) at 100% and 130% system font scale, in Turkish and English, dark and
 light themes. No fatal exceptions.
 
 Interaction checks run on the same build:
@@ -32,6 +32,7 @@ Interaction checks run on the same build:
 | `CustomIrSignalTest` | 2 | Custom IR record validation |
 | `IrFileImporterTest` | 2 | `.ir` parsed/raw and incomplete blocks |
 | `ChatFramingTest` | 3 | Chunking, UTF-8 reassembly, partial frame |
+| `ChatCryptoTest` | 7 | ECDH agreement, fingerprint parity, AES-GCM round trip, tamper rejection, frame reassembly |
 | `CastEngineTest` | 4 | Range parsing, SSDP LOCATION, AVTransport URL |
 | `IppPrintClientTest` | 3 | IPP header, status code, URI |
 
@@ -43,12 +44,11 @@ Interaction checks run on the same build:
 
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Release APK: `app/build/outputs/apk/release/app-release.apk` (signed when `keystore.properties` exists)
-- Release size: 19.09 MiB (20,020,141 bytes, signed, v2.2.1)
 - SDK: min 26 / target 36 / compile 36; Java 17
 
 ## Device smoke test
 
-Device: Honor Magic `PTP-N49`, Android 16 (API 36).
+Device: Honor Magic `PTP-N49`, Android 17 (API 37).
 
 ```powershell
 adb install -r app\build\outputs\apk\debug\app-debug.apk
@@ -64,9 +64,9 @@ adb logcat -d -t 300 | Select-String "FATAL EXCEPTION"
 
 Additional live checks:
 
-- BLE scan found 51 devices and rendered live results.
+- BLE scan returned live devices and rendered results.
 - Dolphy Chat hosting started and showed the localized "hosting" state.
-- IR: category â†’ brand â†’ model â†’ key transmission exercised (AC remote).
+- IR: category → brand → model → key transmission exercised (AC remote).
 - QR share server started and exposed a stop action.
 - Printer and camera mDNS discovery started and reported localized status.
 - Settings, NFC write tab, LAN, HID, plugins, and cast routes rendered correctly.

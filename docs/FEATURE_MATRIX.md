@@ -10,7 +10,7 @@ Status legend: **Complete** · **Partial** · **Planned** · **Out of scope (def
 | Functions | Containers/Tiles, Standard/Compact | Complete | `ToolsScreen` |
 | Localisation | Turkish + English, 540 keys | Complete | `values/`, `values-tr/` |
 | BLE | Scan, bonded-first, RSSI, OUI, GATT | Complete | `BleDiagnosticEngine` |
-| Chat | BLE GATT nearby chat | Complete | `BleChatEngine`, `ChatScreen` |
+| Chat | BLE GATT nearby chat with ECDH + AES-256-GCM, fingerprint UI, plaintext fallback | Complete | `BleChatEngine`, `ChatCrypto`, `ChatScreen` |
 | IR | 2,460 remotes / 58,766 signals, 45 categories | Complete | `IrDatabaseHelper`, `IrRemoteScreen` |
 | IR | Favorites, universal remote, custom signals | Complete | `DolphyXViewModel`, `CustomIrRepository` |
 | IR | Flipper `.ir` import | Complete | `IrFileImporter` |
@@ -36,7 +36,7 @@ Status legend: **Complete** · **Partial** · **Planned** · **Out of scope (def
 
 ## Known limits
 
-- Chat transport is currently unencrypted at the BLE link layer.
+- Chat upgrades to ECDH + AES-256-GCM when both peers run 2.3.0 or newer; older peers stay plaintext and the UI shows an explicit warning.
 - IPP printing depends on the printer accepting `application/pdf`, `text/plain`, or an image format; self-signed `ipps` certificates are rejected.
 - RTSP streams open in an external player; there is no in-app player yet.
 - DLNA playback depends on the renderer accepting AVTransport; DRM content is unsupported.

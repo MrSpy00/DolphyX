@@ -10,9 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MrSpy00/DolphyX/releases"><img src="https://img.shields.io/badge/Release-v2.2.1-F4F4F4?style=for-the-badge&logo=android&logoColor=0A0A0A" alt="Release v2.2.1"></a>
+  <img src="assets/banner.gif" width="480" alt="DolphyX animated pixel banner">
+</p>
+
+<p align="center">
+  <a href="https://github.com/MrSpy00/DolphyX/releases"><img src="https://img.shields.io/badge/Release-v2.3.0-F4F4F4?style=for-the-badge&logo=android&logoColor=0A0A0A" alt="Release v2.3.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2A2A2A?style=for-the-badge" alt="License GPL-3.0"></a>
-  <a href="https://developer.android.com/about/versions/16"><img src="https://img.shields.io/badge/Android-8.0_to_16+_(API_36)-3D3D3D?style=for-the-badge&logo=android&logoColor=F4F4F4" alt="Android API 26-36"></a>
+  <a href="https://developer.android.com/about/versions"><img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-3D3D3D?style=for-the-badge&logo=android&logoColor=F4F4F4" alt="Android API 26+"></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.2"></a>
   <a href="https://aegissoft.com.tr"><img src="https://img.shields.io/badge/aegisSoft-181717?style=for-the-badge" alt="aegisSoft"></a>
   <a href="https://github.com/MrSpy00"><img src="https://img.shields.io/badge/Author-mrSpy-181717?style=for-the-badge&logo=github" alt="mrSpy"></a>
@@ -48,7 +52,7 @@ Uygulama; kök (root) gerektirmeden BLE, kızılötesi, NFC, Bluetooth HID, yere
 | Modül | Yetenek |
 | :--- | :--- |
 | **Bluetooth / BLE** | Eşleşmiş cihaz önceliği, RSSI, OUI üretici çözümleme, GATT servis/karakteristik keşfi |
-| **Dolphy Chat** | BLE GATT üzerinden yakın sohbet; sunucu + istemci, yeni satır çerçeveleme |
+| **Dolphy Chat** | BLE GATT üzerinden yakın sohbet; ECDH P-256 + AES-256-GCM uçtan uca şifreleme, anahtar parmak izi, yeni satır çerçeveleme |
 | **IR** | 2.460 kumanda / 58.766 sinyal; 45 kategori, marka/model arama, favoriler, evrensel kumanda, 8 protokol + raw özel sinyal, Flipper `.ir` içe aktarma |
 | **NFC** | Etiket okuma (UID/tech/NDEF), metin/URL/Wi-Fi/vCard yazma, silme, AES-256-GCM kasası, Type-4 HCE |
 | **HID** | Eşleşmiş PC/TV için Bluetooth klavye, medya tuşları, trackpad |
@@ -84,7 +88,7 @@ cd DolphyX
 ```
 
 ```powershell
-# 35 birim testi
+# Birim testleri
 .\gradlew.bat testDebugUnitTest
 
 # Debug APK
@@ -131,9 +135,9 @@ DolphyX/
 
 ## Doğrulama
 
-- **35/35 JUnit 4 testi** başarılı.
-- Honor Magic `PTP-N49` (Android 16 / API 36) üzerinde tüm rotalar açıldı: `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
-- BLE taraması canlı 51 cihaz buldu; IR kategorisi → marka → model → tuş gönderimi doğrulandı; QR sunucusu ve Chat hosting başlatıldı.
+- **42/42 JUnit 4 testi** başarılı.
+- Honor Magic `PTP-N49` (Android 17 / API 37) üzerinde tüm rotalar açıldı: `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
+- BLE taraması canlı sonuç döndürdü; IR kategorisi → marka → model → tuş gönderimi doğrulandı; QR sunucusu ve Chat hosting başlatıldı.
 
 ## Ekran Görüntüleri
 
@@ -170,7 +174,7 @@ The app brings BLE, infrared, NFC, Bluetooth HID, local networking, IPP printing
 | Module | Capability |
 | :--- | :--- |
 | **Bluetooth / BLE** | Bonded-device priority, RSSI, OUI vendor lookup, GATT service/characteristic discovery |
-| **Dolphy Chat** | Nearby chat over BLE GATT; server + client, newline framing |
+| **Dolphy Chat** | Nearby chat over BLE GATT; ECDH P-256 + AES-256-GCM end-to-end encryption, key fingerprint, newline framing |
 | **IR** | 2,460 remotes / 58,766 signals; 45 categories, brand/model search, favorites, universal remote, 8 protocols + raw custom signals, Flipper `.ir` import |
 | **NFC** | Tag reading (UID/tech/NDEF), text/URL/Wi-Fi/vCard writing, erase, AES-256-GCM vault, Type-4 HCE |
 | **HID** | Bluetooth keyboard, media keys, and trackpad for a paired PC/TV |
@@ -206,7 +210,7 @@ cd DolphyX
 ```
 
 ```powershell
-# 35 unit tests
+# Unit tests
 .\gradlew.bat testDebugUnitTest
 
 # Debug APK
@@ -232,9 +236,9 @@ For release signing use `keystore.properties` or the `DOLPHYX_KEYSTORE_*` enviro
 
 ## Verification
 
-- **35/35 JUnit 4 tests** pass.
-- All routes opened on a Honor Magic `PTP-N49` (Android 16 / API 36): `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
-- Live BLE scan found 51 devices; IR category → brand → model → key transmission was exercised; QR server and Chat hosting started successfully.
+- **42/42 JUnit 4 tests** pass.
+- All routes opened on a Honor Magic `PTP-N49` (Android 17 / API 37): `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
+- Live BLE scan returned real devices; IR category → brand → model → key transmission was exercised; QR server and Chat hosting started successfully.
 
 ## Privacy & Security
 
@@ -242,7 +246,7 @@ For release signing use `keystore.properties` or the `DOLPHYX_KEYSTORE_*` enviro
 - Sensitive preferences and the NFC vault are encrypted with AES-256-GCM via Android Keystore.
 - Cleartext HTTP is blocked globally; only the loopback QR server is allowed.
 - HCE requires device unlock; exported components are minimized (`RECEIVER_NOT_EXPORTED`, `exported=false` widget).
-- Chat and local media stay on the device/LAN; chat transport is currently unencrypted at the BLE link layer (documented limitation).
+- Chat peers that run this build derive an ephemeral ECDH key and exchange AES-256-GCM messages; the UI shows the key fingerprint so both sides can compare it out of band. Older builds continue in plaintext and the UI warns about it. Local media stays on the device/LAN.
 
 ## Screenshots
 

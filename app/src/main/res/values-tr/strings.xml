@@ -501,6 +501,11 @@
     <string name="chat_status_connected">%1$s cihazına bağlandı.</string>
     <string name="chat_status_no_peer">Bağlı eşleşme yok.</string>
     <string name="chat_status_send_failed">Gönderilemedi (%1$s).</string>
+    <string name="chat_e2e_enabled">Uçtan uca şifreli</string>
+    <string name="chat_e2e_fingerprint">Anahtar parmak izi: %1$s</string>
+    <string name="chat_e2e_plain">Henüz şifrelenmedi — karşı cihaz eski sürümde olabilir.</string>
+    <string name="chat_status_locked">Oturum anahtarı yokken şifreli mesaj alındı.</string>
+    <string name="chat_status_bad_cipher">Gelen mesaj çözülemedi.</string>
     <string name="printer_job_title">Yazdırma işi</string>
     <string name="printer_pick_file">Belge seç</string>
     <string name="printer_print">Yazdır</string>

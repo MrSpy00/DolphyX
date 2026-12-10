@@ -1,7 +1,7 @@
 # DolphyX — Project Overview
 
 > **Project:** DolphyX — monochrome hardware & RF diagnostic suite for Android
-> **Package:** `com.aegissoft.dolphyx` · **Version:** 2.2.1 (`versionCode 5`)
+> **Package:** `com.aegissoft.dolphyx` · **Version:** 2.3.0 (`versionCode 6`)
 > **Organization:** aegisSoft · **Lead developer:** mrSpy · **License:** GPL-3.0
 > **Upstream:** [unvoiddd/Dolphy-App](https://github.com/unvoiddd/Dolphy-App)
 
@@ -19,7 +19,7 @@ app/src/main/java/com/aegissoft/dolphyx/
 ├── core/
 │   ├── config/                      # BuildConfig-backed central configuration
 │   ├── security/                    # Keystore AES-256-GCM, encrypted preferences
-│   └── service/                     # Android 16 foreground service
+│   └── service/                     # Foreground service (Android 8+)
 ├── data/                            # IRDB, OUI, NFC vault, custom IR signals
 ├── engine/
 │   ├── ble/                         # BLE scanner/GATT + Dolphy Chat
@@ -41,7 +41,7 @@ app/src/main/java/com/aegissoft/dolphyx/
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | BLE scan + bonded devices + GATT | Complete | Bonded-first, `TRANSPORT_LE`, RSSI, OUI |
-| Dolphy Chat | Complete | GATT server/client, newline framing, 200-message history |
+| Dolphy Chat | Complete | GATT server/client, ECDH + AES-256-GCM, 200-message history |
 | IR database | Complete | 2,460 remotes / 58,766 signals, 45 categories |
 | IR favorites / universal / custom | Complete | 8 protocols + raw, local persistence |
 | `.ir` import | Complete | Flipper parsed + raw signals |
@@ -75,6 +75,7 @@ See [TESTING.md](TESTING.md) for verification details.
 
 | Version | Date | Summary |
 | :--- | :--- | :--- |
+| 2.3.0 (`versionCode 6`) | 2026-12-10 | Chat link encryption (ECDH P-256 + HKDF + AES-256-GCM, fingerprint UI, plaintext fallback), API 33- callback compatibility, Android 17 verification |
 | 2.2.1 (`versionCode 5`) | 2026-11-25 | Dock navigation fix, no rectangular ripple edges, real interface identity under VPN, plugin meta strings, 540-key parity |
 | 2.2.0 (`versionCode 4`) | 2026-11-25 | Adaptive layout pass, light/dark/system themes, six accents + Material You, Aseprite logo, honest state reporting |
 | 2.1.0 (`versionCode 3`) | 2026-11 | Monochrome rebuild, BLE chat, IR import, camera discovery, DLNA cast, IPP printing |

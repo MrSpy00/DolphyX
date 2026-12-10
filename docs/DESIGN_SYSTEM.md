@@ -39,7 +39,7 @@ stay monochrome so the Dolphy identity survives every palette.
 | `DolphyPrimaryPillButton` | Full width, 64dp height, white fill, black text, 999dp radius |
 | `DolphySegmentedPill` | Full-width capsule, animated `onSurface 16%` selection, auto-sizing single-line labels, scrolls past four options |
 | `DolphySearchBar` | Filled text field, capsule, no outline |
-| `DolphyFloatingDock` | Capsule + three fixed-width slots (selected slot widens to 1.7 weight, hit target never shifts) + 64dp square FAB |
+| `DolphyFloatingDock` | Capsule + three fixed-width slots (the selected slot changes accent and label only, so the hit target never shifts) + 64dp square FAB |
 | `DolphyFilterDropdown` | Capsule field + menu; used by the IR browser so long category/brand/remote names stay readable |
 | `DolphyToolRow` / `DolphyValueRow` / `DolphySwitchRow` | Borderless rows, title 1 line, subtitle max 3 lines |
 | `DolphyPixelBanner` | `px_scene.png` / `px_dolphin.png`, nearest-neighbor scaling |

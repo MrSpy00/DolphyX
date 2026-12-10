@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
@@ -61,6 +62,8 @@ fun ChatScreen(onBack: () -> Unit) {
     val hosting by engine.hosting.collectAsState()
     val scanning by engine.scanning.collectAsState()
     val connected by engine.connectedName.collectAsState()
+    val secure by engine.secure.collectAsState()
+    val fingerprint by engine.fingerprint.collectAsState()
     var draft by remember { mutableStateOf("") }
     var permissionsGranted by remember { mutableStateOf(engine.hasPermissions) }
     val listState = rememberLazyListState()
@@ -153,6 +156,41 @@ fun ChatScreen(onBack: () -> Unit) {
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (connected != null) {
+                        if (secure) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.chat_e2e_enabled),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            fingerprint?.let { value ->
+                                Text(
+                                    text = stringResource(R.string.chat_e2e_fingerprint, value),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.chat_e2e_plain),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

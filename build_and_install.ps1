@@ -20,9 +20,18 @@ if (-not $SdkRoot -or -not (Test-Path $SdkRoot)) {
 }
 
 $Adb = Join-Path $SdkRoot "platform-tools\adb.exe"
-$BuildToolsDir = Get-ChildItem (Join-Path $SdkRoot "build-tools") -Directory | Sort-Object Name -Descending | Select-Object -First 1
+$BuildToolsDir = Get-ChildItem (Join-Path $SdkRoot "build-tools") -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 $ApkSigner = Join-Path $BuildToolsDir.FullName "apksigner.bat"
 $ApkPath = Join-Path $ProjectRoot "app\build\outputs\apk\release\app-release.apk"
+
+$ConnectedDevices = (& $Adb devices) | Select-Object -Skip 1 | Where-Object { $_ -match "\sdevice$" }
+if ($ConnectedDevices.Count -eq 0) { throw "No ADB device connected. Start wireless debugging and retry." }
+$AdbDeviceArgs = @()
+if ($env:ANDROID_SERIAL) {
+    $AdbDeviceArgs = @("-s", $env:ANDROID_SERIAL)
+} elseif ($ConnectedDevices.Count -gt 1) {
+    throw "Multiple ADB devices; set ANDROID_SERIAL to one of:`n$($ConnectedDevices -join "`n")"
+}
 
 Push-Location $ProjectRoot
 try {
@@ -41,7 +50,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed with exit code $LASTEXITCODE" }
 
     Write-Host "[4/4] Installing release APK on connected device..." -ForegroundColor Cyan
-    & $Adb install -r $ApkPath
+    & $Adb @AdbDeviceArgs install -r $ApkPath
     if ($LASTEXITCODE -ne 0) { throw "adb install failed with exit code $LASTEXITCODE" }
 
     Write-Host "[DONE] DolphyX built, verified, and installed successfully." -ForegroundColor Green

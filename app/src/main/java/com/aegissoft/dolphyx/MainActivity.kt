@@ -192,6 +192,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)?.let {
+            widgetRoute = it
+        }
         handleNfcIntent(intent)
     }
 

@@ -36,6 +36,7 @@ desktop.ini
 
 # Logs
 *.log
+*.hprof
 
 # Local signing material and IDE scratch
 keystore/

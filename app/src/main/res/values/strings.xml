@@ -502,6 +502,11 @@
     <string name="chat_status_connected">Connected to %1$s.</string>
     <string name="chat_status_no_peer">No peer connected.</string>
     <string name="chat_status_send_failed">Send failed (%1$s).</string>
+    <string name="chat_e2e_enabled">End-to-end encrypted</string>
+    <string name="chat_e2e_fingerprint">Key fingerprint: %1$s</string>
+    <string name="chat_e2e_plain">Not encrypted yet — the peer may be on an older build.</string>
+    <string name="chat_status_locked">Encrypted message received without a session key.</string>
+    <string name="chat_status_bad_cipher">Incoming message could not be decrypted.</string>
     <string name="printer_job_title">Print job</string>
     <string name="printer_pick_file">Choose document</string>
     <string name="printer_print">Print</string>

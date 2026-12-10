@@ -26,7 +26,10 @@ import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import com.aegissoft.dolphyx.R
 import java.io.ByteArrayOutputStream
+import java.security.KeyPair
+import java.security.interfaces.ECPublicKey
 import java.util.UUID
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,7 +77,8 @@ object ChatFraming {
 /**
  * Nearby chat over BLE: one custom service, a write characteristic (peer -> us)
  * and a notify characteristic (us -> peer). Messages are UTF-8, newline framed.
- * No cloud, no account, no encryption on the link.
+ * When both peers run this build the link upgrades to ECDH + AES-GCM; older
+ * peers stay on plaintext and the UI says so.
  */
 @SuppressLint("MissingPermission")
 class BleChatEngine(context: Context) {
@@ -102,6 +106,12 @@ class BleChatEngine(context: Context) {
     private val _connectedName = MutableStateFlow<String?>(null)
     val connectedName: StateFlow<String?> = _connectedName.asStateFlow()
 
+    private val _secure = MutableStateFlow(false)
+    val secure: StateFlow<Boolean> = _secure.asStateFlow()
+
+    private val _fingerprint = MutableStateFlow<String?>(null)
+    val fingerprint: StateFlow<String?> = _fingerprint.asStateFlow()
+
     private var server: BluetoothGattServer? = null
     private var serverDevice: BluetoothDevice? = null
     private var serverRx: BluetoothGattCharacteristic? = null
@@ -112,6 +122,10 @@ class BleChatEngine(context: Context) {
     private val clientAccumulator = ByteArrayOutputStream()
     private val serverAccumulator = ByteArrayOutputStream()
     private var nextId = 1L
+    private var localKeyPair: KeyPair? = null
+    private var peerPublicKey: ECPublicKey? = null
+    private var sessionKey: SecretKeySpec? = null
+    private var keySent = false
 
     val hasPermissions: Boolean
         get() {
@@ -164,12 +178,34 @@ class BleChatEngine(context: Context) {
                     serverDevice = device
                     _connectedName.value = safeName(device)
                     _status.value = appContext.getString(R.string.chat_status_peer_connected)
+                    startSession()
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     if (serverDevice?.address == device.address) {
                         serverDevice = null
                         _connectedName.value = null
+                        resetSession()
                     }
                 }
+            }
+
+            // API 26-32 call this overload; the SDK 33+ stubs dropped it, so it
+            // cannot carry @Override when compiling against SDK 36.
+            @Suppress("unused")
+            fun onCharacteristicWriteRequest(
+                device: BluetoothDevice,
+                requestId: Int,
+                characteristic: BluetoothGattCharacteristic,
+                preparedWrite: Boolean,
+                responseNeeded: Boolean,
+                offset: Int,
+            ) {
+                handleWriteRequest(
+                    device,
+                    requestId,
+                    characteristic,
+                    responseNeeded,
+                    characteristic.value ?: ByteArray(0),
+                )
             }
 
             override fun onCharacteristicWriteRequest(
@@ -181,14 +217,7 @@ class BleChatEngine(context: Context) {
                 offset: Int,
                 value: ByteArray,
             ) {
-                if (characteristic.uuid == TX_CHARACTERISTIC) {
-                    ChatFraming.append(serverAccumulator, value).forEach { line ->
-                        addMessage(from = safeName(device), text = line, outgoing = false)
-                    }
-                }
-                if (responseNeeded) {
-                    runCatching { server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null) }
-                }
+                handleWriteRequest(device, requestId, characteristic, responseNeeded, value)
             }
 
             override fun onDescriptorWriteRequest(
@@ -244,6 +273,7 @@ class BleChatEngine(context: Context) {
         serverDevice = null
         serverRx = null
         serverAccumulator.reset()
+        resetSession()
         _hosting.value = false
     }
 
@@ -303,6 +333,7 @@ class BleChatEngine(context: Context) {
                 clientRx = null
                 clientTx = null
                 _connectedName.value = null
+                resetSession()
                 runCatching { gatt.close() }
                 if (this@BleChatEngine.gatt === gatt) this@BleChatEngine.gatt = null
             }
@@ -331,6 +362,12 @@ class BleChatEngine(context: Context) {
                 }
             }
             _status.value = appContext.getString(R.string.chat_status_connected, safeName(gatt.device))
+            startSession()
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            handleNotification(safeName(gatt.device), characteristic, characteristic.value ?: ByteArray(0))
         }
 
         override fun onCharacteristicChanged(
@@ -338,53 +375,141 @@ class BleChatEngine(context: Context) {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            if (characteristic.uuid != RX_CHARACTERISTIC) return
-            ChatFraming.append(clientAccumulator, value).forEach { line ->
-                addMessage(from = safeName(gatt.device), text = line, outgoing = false)
-            }
+            handleNotification(safeName(gatt.device), characteristic, value)
         }
     }
 
     fun send(text: String) {
-        val clean = text.trim().replace('\n', ' ')
+        val clean = text.trim().replace('\n', ' ').filterNot { it.isISOControl() }
         if (clean.isEmpty()) return
-        val chunks = ChatFraming.chunk(clean, CHUNK_BYTES)
         val target = _connectedName.value ?: run {
             _status.value = appContext.getString(R.string.chat_status_no_peer)
             return
         }
-        var sent = false
-        serverDevice?.let { device ->
-            val rx = serverRx
-            if (rx != null) {
-                chunks.forEach { bytes ->
-                    runCatching {
-                        rx.value = bytes
-                        server?.notifyCharacteristicChanged(device, rx, false)
-                    }
-                }
-                sent = true
-            }
-        }
-        if (!sent) {
-            val gatt = gatt
-            val tx = clientTx
-            if (gatt != null && tx != null) {
-                chunks.forEach { bytes ->
-                    runCatching {
-                        tx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                        tx.value = bytes
-                        gatt.writeCharacteristic(tx)
-                    }
-                }
-                sent = true
-            }
-        }
-        if (sent) {
+        val key = sessionKey
+        val frame = if (key != null) ChatCrypto.encrypt(key, clean) else clean
+        if (sendFrame(frame)) {
             addMessage(from = localName, text = clean, outgoing = true)
         } else {
             _status.value = appContext.getString(R.string.chat_status_send_failed, target)
         }
+    }
+
+    /** Writes one newline-terminated frame, splitting it into MTU-sized BLE chunks. */
+    private fun sendFrame(frame: String): Boolean {
+        val chunks = ChatFraming.chunk(frame, CHUNK_BYTES)
+        val device = serverDevice
+        val notifyChar = serverRx
+        if (device != null && notifyChar != null) {
+            var delivered = true
+            chunks.forEach { bytes ->
+                val result = runCatching {
+                    notifyChar.value = bytes
+                    server?.notifyCharacteristicChanged(device, notifyChar, false) == true
+                }
+                if (result.getOrDefault(false).not()) delivered = false
+            }
+            if (delivered) return true
+        }
+        val activeGatt = gatt
+        val tx = clientTx
+        if (activeGatt != null && tx != null) {
+            var delivered = true
+            chunks.forEach { bytes ->
+                val result = runCatching {
+                    tx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    tx.value = bytes
+                    activeGatt.writeCharacteristic(tx)
+                }
+                if (result.getOrDefault(false).not()) delivered = false
+            }
+            if (delivered) return true
+        }
+        return false
+    }
+
+    private fun startSession() {
+        resetSession()
+        localKeyPair = ChatCrypto.newKeyPair()
+        sendSessionKey()
+    }
+
+    private fun sendSessionKey() {
+        val keyPair = localKeyPair ?: return
+        if (keySent) return
+        if (sendFrame(ChatCrypto.KEY_PREFIX + ChatCrypto.encodePublicKey(keyPair))) {
+            keySent = true
+        }
+    }
+
+    private fun resetSession() {
+        localKeyPair = null
+        peerPublicKey = null
+        sessionKey = null
+        keySent = false
+        _secure.value = false
+        _fingerprint.value = null
+    }
+
+    private fun handleWriteRequest(
+        device: BluetoothDevice,
+        requestId: Int,
+        characteristic: BluetoothGattCharacteristic,
+        responseNeeded: Boolean,
+        value: ByteArray,
+    ) {
+        if (characteristic.uuid == TX_CHARACTERISTIC) {
+            ChatFraming.append(serverAccumulator, value).forEach { line ->
+                handleIncomingLine(safeName(device), line)
+            }
+        }
+        if (responseNeeded) {
+            runCatching { server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null) }
+        }
+    }
+
+    private fun handleNotification(
+        from: String,
+        characteristic: BluetoothGattCharacteristic,
+        value: ByteArray,
+    ) {
+        if (characteristic.uuid != RX_CHARACTERISTIC) return
+        ChatFraming.append(clientAccumulator, value).forEach { line ->
+            handleIncomingLine(from, line)
+        }
+    }
+
+    private fun handleIncomingLine(from: String, line: String) {
+        when {
+            line.startsWith(ChatCrypto.KEY_PREFIX) -> receiveSessionKey(line)
+            line.startsWith(ChatCrypto.ENC_PREFIX) -> {
+                val key = sessionKey
+                if (key == null) {
+                    _status.value = appContext.getString(R.string.chat_status_locked)
+                    return
+                }
+                val plain = ChatCrypto.decrypt(key, line)
+                if (plain == null) {
+                    _status.value = appContext.getString(R.string.chat_status_bad_cipher)
+                } else {
+                    addMessage(from = from, text = plain, outgoing = false)
+                }
+            }
+            else -> addMessage(from = from, text = line, outgoing = false)
+        }
+    }
+
+    private fun receiveSessionKey(line: String) {
+        if (peerPublicKey != null) return
+        val peer = ChatCrypto.parsePublicKey(line.removePrefix(ChatCrypto.KEY_PREFIX)) ?: return
+        val local = localKeyPair ?: ChatCrypto.newKeyPair().also { localKeyPair = it }
+        peerPublicKey = peer
+        sessionKey = ChatCrypto.sessionKey(local, peer)
+        _fingerprint.value = ChatCrypto.fingerprint(local, peer)
+        _secure.value = true
+        // The peer may have advertised before we subscribed; always answer once.
+        keySent = false
+        sendSessionKey()
     }
 
     private fun addMessage(from: String, text: String, outgoing: Boolean) {
@@ -405,6 +530,7 @@ class BleChatEngine(context: Context) {
         clientRx = null
         clientTx = null
         clientAccumulator.reset()
+        resetSession()
         _connectedName.value = null
     }
 
