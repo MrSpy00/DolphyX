@@ -1,8 +1,10 @@
 ﻿package com.aegissoft.dolphyx.engine.nfc
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
@@ -11,6 +13,7 @@ import android.nfc.tech.Ndef
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import androidx.core.content.ContextCompat
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +36,9 @@ data class ScannedNfcTag(
 
 /** Result of an armed write, surfaced by the NFC screen. */
 data class NfcWriteResult(val success: Boolean, val message: String, val timeMillis: Long)
+
+/** Hardware support and current adapter state, observed reactively by the UI. */
+data class NfcAvailability(val supported: Boolean, val enabled: Boolean)
 
 class NfcEngine(private val context: Context) {
 
@@ -57,6 +63,28 @@ class NfcEngine(private val context: Context) {
     private val _writeResult = MutableStateFlow<NfcWriteResult?>(null)
     val writeResult: StateFlow<NfcWriteResult?> = _writeResult.asStateFlow()
 
+    private val _availability = MutableStateFlow(NfcAvailability(isNfcSupported(), isNfcEnabled()))
+    val availability: StateFlow<NfcAvailability> = _availability.asStateFlow()
+
+    private val adapterStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NfcAdapter.ACTION_ADAPTER_STATE_CHANGED) {
+                refreshAvailability()
+            }
+        }
+    }
+
+    init {
+        runCatching {
+            ContextCompat.registerReceiver(
+                context.applicationContext,
+                adapterStateReceiver,
+                IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w(TAG, "Unable to register NFC adapter receiver", it) }
+    }
+
     fun isNfcSupported(): Boolean = adapter != null
 
     fun isNfcEnabled(): Boolean = try {
@@ -66,7 +94,15 @@ class NfcEngine(private val context: Context) {
         false
     }
 
+    fun refreshAvailability() {
+        _availability.value = NfcAvailability(
+            supported = isNfcSupported(),
+            enabled = isNfcEnabled(),
+        )
+    }
+
     fun enableReaderMode(activity: Activity) {
+        refreshAvailability()
         val nfcAdapter = adapter ?: return
         if (!isNfcEnabled()) return
         try {
@@ -140,6 +176,7 @@ class NfcEngine(private val context: Context) {
     }
 
     fun release() {
+        runCatching { context.applicationContext.unregisterReceiver(adapterStateReceiver) }
         scope.cancel()
         pendingWrite.set(null)
     }

@@ -1,9 +1,12 @@
 package com.aegissoft.dolphyx.engine.network
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -76,6 +79,7 @@ class LanScannerEngine {
         onHost: (LanHost) -> Unit = {},
         onProgress: (Int) -> Unit = {},
     ): List<LanHost> = withContext(Dispatchers.IO) {
+        ensureActive()
         val base = localSubnetBase() ?: return@withContext emptyList()
         val hostSlots = Semaphore(HOST_CONCURRENCY)
         val connectionSlots = Semaphore(CONNECTION_CONCURRENCY)
@@ -84,9 +88,12 @@ class LanScannerEngine {
         coroutineScope {
             (1..254).map { octet ->
                 async {
+                    ensureActive()
                     hostSlots.withPermit {
+                        ensureActive()
                         val ip = "$base.$octet"
                         val open = probePorts(ip, connectionSlots)
+                        ensureActive()
                         if (open.isNotEmpty()) {
                             val host = LanHost(
                                 ip = ip,
@@ -94,14 +101,17 @@ class LanScannerEngine {
                                 openPorts = open.map { it.port },
                                 latencyMs = open.minOf { it.latencyMs },
                             )
-                            synchronized(lock) { found.add(host) }
-                            onHost(host)
+                            synchronized(lock) {
+                                found.add(host)
+                                onHost(host)
+                            }
                         }
                         onProgress(octet)
                     }
                 }
             }.awaitAll()
         }
+        ensureActive()
         val sorted = found.sortedWith(
             compareBy({ it.ip.substringAfterLast('.').toIntOrNull() ?: 0 }),
         )
@@ -109,8 +119,12 @@ class LanScannerEngine {
         coroutineScope {
             sorted.map { host ->
                 async {
+                    ensureActive()
                     val name = dnsSlots.withPermit {
-                        withTimeoutOrNull(DNS_TIMEOUT_MS) { resolveHostname(host.ip) }
+                        ensureActive()
+                        withTimeoutOrNull(DNS_TIMEOUT_MS) {
+                            runInterruptible { resolveHostname(host.ip) }
+                        }
                     }
                     host.copy(hostname = name)
                 }
@@ -124,13 +138,19 @@ class LanScannerEngine {
         coroutineScope {
             SCAN_PORTS.map { port ->
                 async {
+                    ensureActive()
                     limit.withPermit {
+                        ensureActive()
                         val start = System.nanoTime()
                         try {
-                            Socket().use { socket ->
-                                socket.connect(InetSocketAddress(ip, port), TIMEOUT_MS)
+                            runInterruptible {
+                                Socket().use { socket ->
+                                    socket.connect(InetSocketAddress(ip, port), TIMEOUT_MS)
+                                }
                             }
                             PortProbe(port, (System.nanoTime() - start) / 1_000_000)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (_: Exception) {
                             null
                         }

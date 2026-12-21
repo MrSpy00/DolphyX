@@ -1,6 +1,14 @@
 package com.aegissoft.dolphyx.engine.cast
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import com.aegissoft.dolphyx.engine.network.LocalNetwork
 import org.w3c.dom.Element
@@ -28,6 +36,7 @@ data class DlnaDevice(
 class DlnaCastEngine {
 
     suspend fun discover(timeoutMs: Int = SSDP_TIMEOUT_MS): List<DlnaDevice> = withContext(Dispatchers.IO) {
+        ensureActive()
         val locations = linkedSetOf<String>()
         val search = buildString {
             append("M-SEARCH * HTTP/1.1\r\n")
@@ -38,35 +47,59 @@ class DlnaCastEngine {
             append("\r\n")
         }.toByteArray()
 
-        runCatching {
+        try {
             DatagramSocket().use { socket ->
                 socket.soTimeout = SSDP_SOCKET_TIMEOUT_MS
                 val address = InetAddress.getByName(SSDP_ADDRESS)
                 repeat(SSDP_PROBES) {
+                    ensureActive()
                     socket.send(DatagramPacket(search, search.size, address, SSDP_PORT))
                 }
                 val deadline = System.currentTimeMillis() + timeoutMs
                 val buffer = ByteArray(4096)
                 while (System.currentTimeMillis() < deadline) {
+                    ensureActive()
                     val packet = DatagramPacket(buffer, buffer.size)
                     try {
-                        socket.receive(packet)
+                        runInterruptible { socket.receive(packet) }
                         val message = String(packet.data, 0, packet.length)
                         parseLocation(message)?.let { locations += it }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         // timeout slice; keep waiting until the deadline
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Network unavailable or socket creation failed; report no renderers.
         }
 
-        locations.take(MAX_LOCATIONS).mapNotNull { location ->
-            runCatching {
-                val xml = fetchText(location)
-                val (name, control) = parseDeviceDescription(xml, location)
-                if (control == null) null else DlnaDevice(name = name, location = location, controlUrl = control)
-            }.getOrNull()
-        }.distinctBy { it.controlUrl }
+        ensureActive()
+        val descriptionSlots = Semaphore(DESCRIPTION_CONCURRENCY)
+        val devices = coroutineScope {
+            locations.take(MAX_LOCATIONS).map { location ->
+                async {
+                    ensureActive()
+                    descriptionSlots.withPermit {
+                        ensureActive()
+                        try {
+                            val xml = runInterruptible { fetchText(location) }
+                            val (name, control) = parseDeviceDescription(xml, location)
+                            if (control == null) null else DlnaDevice(name = name, location = location, controlUrl = control)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        ensureActive()
+        devices.distinctBy { it.controlUrl }
     }
 
     suspend fun setAvTransportUri(device: DlnaDevice, mediaUrl: String): Boolean = withContext(Dispatchers.IO) {
@@ -151,6 +184,7 @@ class DlnaCastEngine {
         private const val HTTP_CONNECT_TIMEOUT_MS = 4000
         private const val HTTP_READ_TIMEOUT_MS = 5000
         private const val MAX_LOCATIONS = 32
+        private const val DESCRIPTION_CONCURRENCY = 4
         private const val MAX_DESCRIPTION_BYTES = 256 * 1024
 
         private fun soapEnvelope(service: String, action: String, inner: String): String =

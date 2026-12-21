@@ -138,7 +138,7 @@ DolphyX/
 
 ## Doğrulama
 
-- **95/95 JUnit 4 testi** başarılı; `lintDebug` 0 hata.
+- **96/96 JUnit 4 testi** başarılı; `lintDebug` 0 hata.
 - Honor Magic `PTP-N49` (Android 17 / API 37) üzerinde tüm rotalar açıldı: `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
 - 2.4.0: `Medium_Phone_API_37.0` emülatöründe debug ve R8'li imzalı release ile 17 rota açıldı (`led, scooter, usb_ir` dahil) — **0 fatal**.
 - BLE taraması canlı sonuç döndürdü; IR kategorisi → marka → model → tuş gönderimi doğrulandı; QR sunucusu ve Chat hosting başlatıldı.
@@ -247,7 +247,7 @@ For release signing use `keystore.properties` or the `DOLPHYX_KEYSTORE_*` enviro
 
 ## Verification
 
-- **95/95 JUnit 4 tests** pass; `lintDebug` reports 0 errors.
+- **96/96 JUnit 4 tests** pass; `lintDebug` reports 0 errors.
 - All routes opened on a Honor Magic `PTP-N49` (Android 17 / API 37): `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
 - 2.4.0: the `Medium_Phone_API_37.0` emulator opened 17 routes (including `led, scooter, usb_ir`) on both the debug build and the R8-minified signed release — **0 fatal**.
 - Live BLE scan returned real devices; IR category → brand → model → key transmission was exercised; QR server and Chat hosting started successfully.

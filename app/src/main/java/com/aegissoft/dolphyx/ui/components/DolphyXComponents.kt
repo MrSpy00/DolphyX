@@ -292,7 +292,9 @@ fun DolphySegmentedPill(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabledOptions: List<Boolean>? = null,
 ) {
+    val reduceMotion = LocalDolphyReduceMotion.current
     val scrollable = options.size > 4
     val rowModifier = modifier
         .fillMaxWidth()
@@ -312,8 +314,13 @@ fun DolphySegmentedPill(
             SegmentButton(
                 label = label,
                 selected = index == selectedIndex,
+                enabled = enabledOptions?.getOrNull(index) ?: true,
                 onClick = { onSelect(index) },
-                modifier = segmentModifier.animateContentSize(tween(220)),
+                modifier = if (reduceMotion) {
+                    segmentModifier
+                } else {
+                    segmentModifier.animateContentSize(tween(220))
+                },
             )
         }
     }
@@ -325,20 +332,30 @@ private fun SegmentButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val reduceMotion = LocalDolphyReduceMotion.current
     val background by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
+        targetValue = when {
+            selected && enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+            selected -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            else -> Color.Transparent
+        },
         animationSpec = if (reduceMotion) snap() else tween(240),
         label = "segment-background",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+            selected -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
         animationSpec = if (reduceMotion) snap() else tween(240),
         label = "segment-label",
     )
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(999.dp),
         color = background,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -384,6 +401,7 @@ fun DolphyFloatingDock(
     modifier: Modifier = Modifier,
     showFab: Boolean = true,
 ) {
+    val reduceMotion = LocalDolphyReduceMotion.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -409,7 +427,7 @@ fun DolphyFloatingDock(
                     val selected = selectedRoute == item.route
                     val slotColor by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
-                        animationSpec = tween(240),
+                        animationSpec = if (reduceMotion) snap() else tween(240),
                         label = "dock-slot",
                     )
                     // Equal-weight slots: the hit area under a finger never moves
@@ -823,7 +841,7 @@ fun DolphyEmptyState(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 4,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }

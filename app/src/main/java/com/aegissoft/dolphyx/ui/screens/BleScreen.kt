@@ -26,8 +26,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -42,14 +44,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.engine.ble.BleDeviceItem
+import com.aegissoft.dolphyx.engine.ble.GattDiscoveryState
 import com.aegissoft.dolphyx.ui.DolphyXViewModel
-import com.aegissoft.dolphyx.ui.components.DolphyXCard
+import com.aegissoft.dolphyx.ui.components.DolphyEmptyState
 import com.aegissoft.dolphyx.ui.components.DolphyScreenHeader
 import com.aegissoft.dolphyx.ui.components.DolphySegmentedPill
-import com.aegissoft.dolphyx.ui.components.DolphyXSectionHeader
+import com.aegissoft.dolphyx.ui.components.DolphyXCard
 import com.aegissoft.dolphyx.ui.components.DolphyXStatusBadge
 
 private enum class BleFilter {
@@ -68,10 +72,13 @@ fun BleScreen(
     val isScanning by viewModel.bleEngine.isScanning.collectAsState()
     val devices by viewModel.bleEngine.devices.collectAsState()
     val gattServices by viewModel.bleEngine.gattServices.collectAsState()
+    val gattDiscoveryState by viewModel.bleEngine.gattDiscoveryState.collectAsState()
+    val connectingAddress by viewModel.bleEngine.connectingAddress.collectAsState()
     val connectedAddress by viewModel.bleEngine.connectedAddress.collectAsState()
     val statusMessage by viewModel.bleEngine.statusMessage.collectAsState()
+    val statusIsError by viewModel.bleEngine.statusIsError.collectAsState()
+    val adapterEnabled by viewModel.bleEngine.adapterEnabled.collectAsState()
 
-    val adapterEnabled = viewModel.bleEngine.isBluetoothEnabled()
     var activeFilter by remember { mutableStateOf(BleFilter.ALL) }
 
     val filteredDevices = remember(devices, activeFilter) {
@@ -122,6 +129,10 @@ fun BleScreen(
                     )
                 }
 
+                if (isScanning) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -137,6 +148,7 @@ fun BleScreen(
                                 }
                             }
                         },
+                        enabled = isScanning || adapterEnabled,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
@@ -151,6 +163,8 @@ fun BleScreen(
                             } else {
                                 stringResource(R.string.ble_start_scan)
                             },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -158,6 +172,7 @@ fun BleScreen(
                         onClick = {
                             onRequestBlePermissions { viewModel.bleEngine.refreshBondedDevices() }
                         },
+                        enabled = adapterEnabled,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
@@ -166,7 +181,23 @@ fun BleScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.ble_bonded_devices))
+                        Text(text = stringResource(R.string.ble_bonded_devices), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    val status = if (!adapterEnabled) {
+                        stringResource(R.string.ble_status_bt_disabled) to true
+                    } else {
+                        statusMessage?.let { it to statusIsError } ?: (null to false)
+                    }
+                    val (statusText, isError) = status
+                    if (!statusText.isNullOrBlank()) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 
@@ -193,7 +224,51 @@ fun BleScreen(
             }
         }
 
-        if (connectedAddress != null) {
+        val connecting = connectingAddress
+        if (connectedAddress == null && connecting != null) {
+            item {
+                DolphyXCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.ble_status_connecting, connecting),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = connecting,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.bleEngine.disconnectGatt() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LinkOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = stringResource(R.string.ble_disconnect_gatt), maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        val connected = connectedAddress
+        if (connected != null) {
             item {
                 DolphyXCard {
                     Row(
@@ -208,7 +283,7 @@ fun BleScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = connectedAddress ?: "",
+                                text = connected,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.primary,
@@ -227,32 +302,107 @@ fun BleScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (gattServices.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.status_scanning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        gattServices.forEach { svc ->
+                    when (gattDiscoveryState) {
+                        GattDiscoveryState.IDLE,
+                        GattDiscoveryState.DISCOVERING,
+                        -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = stringResource(R.string.ble_services_discovering),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        GattDiscoveryState.READY -> {
+                            if (gattServices.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.ble_services_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                gattServices.forEach { svc ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = svc.uuid,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                        svc.characteristicUuids.forEach { chUuid ->
+                                            Text(
+                                                text = "  $chUuid",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        GattDiscoveryState.EMPTY -> {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = svc.uuid,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    text = stringResource(R.string.ble_services_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                svc.characteristicUuids.forEach { chUuid ->
-                                    Text(
-                                        text = "  $chUuid",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                OutlinedButton(
+                                    onClick = { viewModel.bleEngine.retryServiceDiscovery() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
                                     )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = stringResource(R.string.action_retry), maxLines = 1)
+                                }
+                            }
+                        }
+
+                        GattDiscoveryState.FAILED -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = statusMessage ?: stringResource(R.string.ble_status_discovery_start_failed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.bleEngine.retryServiceDiscovery() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = stringResource(R.string.action_retry), maxLines = 1)
                                 }
                             }
                         }
@@ -264,11 +414,25 @@ fun BleScreen(
         if (filteredDevices.isEmpty()) {
             item {
                 DolphyXCard {
-                    Text(
-                        text = stringResource(R.string.ble_empty_devices),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (isScanning) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = stringResource(R.string.ble_scanning_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        DolphyEmptyState(
+                            title = stringResource(R.string.ble_empty_devices),
+                            subtitle = stringResource(R.string.ble_empty_devices_hint),
+                            icon = Icons.Rounded.BluetoothSearching,
+                        )
+                    }
                 }
             }
         } else {

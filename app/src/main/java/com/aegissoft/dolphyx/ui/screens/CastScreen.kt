@@ -3,6 +3,7 @@ package com.aegissoft.dolphyx.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,10 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +28,10 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,9 +60,16 @@ import com.aegissoft.dolphyx.ui.components.DolphyPrimaryPillButton
 import com.aegissoft.dolphyx.ui.components.DolphyScreenHeader
 import com.aegissoft.dolphyx.ui.components.DolphyXCard
 import com.aegissoft.dolphyx.ui.components.DolphyXStatusBadge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+private enum class CastDiscoveryOutcome { NONE, DONE, CANCELLED, TIMED_OUT, FAILED }
+
+private const val DISCOVERY_TIMEOUT_MS = 8_000L
 
 @Composable
 fun CastScreen(onBack: () -> Unit) {
@@ -66,15 +81,24 @@ fun CastScreen(onBack: () -> Unit) {
 
     var devices by remember { mutableStateOf<List<DlnaDevice>>(emptyList()) }
     var discovering by remember { mutableStateOf(false) }
+    var discoveryOutcome by remember { mutableStateOf(CastDiscoveryOutcome.NONE) }
+    var discoverJob by remember { mutableStateOf<Job?>(null) }
     var selected by remember { mutableStateOf<DlnaDevice?>(null) }
-    var mediaUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var mediaUri by remember { mutableStateOf<Uri?>(null) }
     var mediaName by remember { mutableStateOf<String?>(null) }
     var casting by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
+    var castJob by remember { mutableStateOf<Job?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var localUrl by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
-        onDispose { mediaServer.stop() }
+        onDispose {
+            discoverJob?.cancel()
+            castJob?.cancel()
+            mediaServer.stop()
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -82,6 +106,50 @@ fun CastScreen(onBack: () -> Unit) {
             mediaUri = uri
             mediaName = uri.lastPathSegment?.substringAfterLast('/')
             statusMessage = null
+            statusIsError = false
+        }
+    }
+
+    fun startDiscovery() {
+        if (discovering) return
+        discovering = true
+        discoveryOutcome = CastDiscoveryOutcome.NONE
+        val job = scope.launch {
+            try {
+                val found = withTimeoutOrNull(DISCOVERY_TIMEOUT_MS) { engine.discover() }
+                if (found == null) {
+                    discoveryOutcome = CastDiscoveryOutcome.TIMED_OUT
+                } else {
+                    devices = found
+                    discoveryOutcome = CastDiscoveryOutcome.DONE
+                }
+            } catch (e: CancellationException) {
+                discoveryOutcome = CastDiscoveryOutcome.CANCELLED
+                throw e
+            } catch (_: Exception) {
+                discoveryOutcome = CastDiscoveryOutcome.FAILED
+            } finally {
+                discovering = false
+                discoverJob = null
+            }
+        }
+        discoverJob = job
+    }
+
+    fun stopCasting() {
+        castJob?.cancel()
+        castJob = null
+        preparing = false
+        val target = selected
+        scope.launch {
+            if (target != null) {
+                withContext(Dispatchers.IO) { runCatching { engine.stop(target) } }
+            }
+            mediaServer.stop()
+            casting = false
+            localUrl = null
+            statusMessage = null
+            statusIsError = false
         }
     }
 
@@ -101,27 +169,97 @@ fun CastScreen(onBack: () -> Unit) {
         item {
             DolphyXCard {
                 DolphyXStatusBadge(
-                    label = if (discovering) stringResource(R.string.status_scanning) else stringResource(R.string.status_idle),
+                    label = if (discovering) {
+                        stringResource(R.string.cast_discovering)
+                    } else {
+                        stringResource(R.string.status_idle)
+                    },
                     active = discovering,
                     icon = Icons.Rounded.Radar,
                 )
-                DolphyPrimaryPillButton(
-                    text = stringResource(R.string.cast_discover),
-                    icon = Icons.Rounded.Cast,
-                    onClick = {
-                        if (discovering) return@DolphyPrimaryPillButton
-                        discovering = true
-                        scope.launch {
-                            val found = engine.discover()
-                            devices = found
-                            discovering = false
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DolphyPrimaryPillButton(
+                        text = if (discovering) {
+                            stringResource(R.string.cast_discovering)
+                        } else {
+                            stringResource(R.string.cast_discover)
+                        },
+                        icon = if (discovering) Icons.Rounded.Radar else Icons.Rounded.Cast,
+                        enabled = !discovering,
+                        modifier = Modifier.weight(1f),
+                        onClick = ::startDiscovery,
+                    )
+                    if (discovering) {
+                        FilledTonalButton(
+                            onClick = { discoverJob?.cancel() },
+                            modifier = Modifier.height(64.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.cast_stop), maxLines = 1)
                         }
-                    },
-                )
+                    }
+                }
+                if (discovering) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                val discoveryMessage = when (discoveryOutcome) {
+                    CastDiscoveryOutcome.CANCELLED -> stringResource(R.string.cast_discovery_cancelled) to false
+                    CastDiscoveryOutcome.TIMED_OUT -> stringResource(R.string.cast_discovery_timeout) to true
+                    CastDiscoveryOutcome.FAILED -> stringResource(R.string.cast_discovery_failed) to true
+                    CastDiscoveryOutcome.DONE -> pluralStringResource(
+                        R.plurals.cast_discovery_found,
+                        devices.size,
+                        devices.size,
+                    ) to false
+                    CastDiscoveryOutcome.NONE -> null to false
+                }
+                val message = discoveryMessage.first
+                if (message != null) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (discoveryMessage.second) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
-        if (devices.isEmpty()) {
+        if (discovering) {
+            item {
+                DolphyXCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.cast_discovering),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else if (devices.isEmpty()) {
             item {
                 DolphyXCard {
                     DolphyEmptyState(
@@ -186,53 +324,71 @@ fun CastScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DolphyPrimaryPillButton(
-                        text = stringResource(R.string.cast_action),
-                        icon = Icons.Rounded.Cast,
-                        enabled = !casting,
+                        text = if (preparing) {
+                            stringResource(R.string.cast_preparing)
+                        } else {
+                            stringResource(R.string.cast_action)
+                        },
+                        icon = if (preparing) Icons.Rounded.Radar else Icons.Rounded.Cast,
+                        enabled = !casting && !preparing,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val target = selected
                             val uri = mediaUri
                             when {
-                                target == null -> statusMessage = resources.getString(R.string.cast_need_device)
-                                uri == null -> statusMessage = resources.getString(R.string.cast_need_media)
-                                else -> scope.launch {
-                                    casting = true
+                                target == null -> {
+                                    statusMessage = resources.getString(R.string.cast_need_device)
+                                    statusIsError = true
+                                }
+                                uri == null -> {
+                                    statusMessage = resources.getString(R.string.cast_need_media)
+                                    statusIsError = true
+                                }
+                                else -> {
+                                    castJob?.cancel()
                                     statusMessage = null
-                                    val session = withContext(Dispatchers.IO) { mediaServer.start(context, uri) }
-                                    if (session == null) {
-                                        casting = false
-                                        statusMessage = resources.getString(R.string.cast_failed)
-                                        return@launch
+                                    statusIsError = false
+                                    preparing = true
+                                    val job = scope.launch {
+                                        try {
+                                            val session = withContext(Dispatchers.IO) {
+                                                mediaServer.start(context, uri)
+                                            }
+                                            if (session == null) {
+                                                statusMessage = resources.getString(R.string.cast_failed)
+                                                statusIsError = true
+                                                return@launch
+                                            }
+                                            localUrl = session.url
+                                            val configured = engine.setAvTransportUri(target, session.url)
+                                            val playing = configured && engine.play(target)
+                                            casting = playing
+                                            statusIsError = !playing
+                                            statusMessage = if (playing) {
+                                                resources.getString(R.string.cast_playing, mediaName.orEmpty())
+                                            } else {
+                                                resources.getString(R.string.cast_failed)
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            statusMessage = resources.getString(R.string.cast_failed)
+                                            statusIsError = true
+                                        } finally {
+                                            preparing = false
+                                            castJob = null
+                                        }
                                     }
-                                    localUrl = session.url
-                                    val configured = engine.setAvTransportUri(target, session.url)
-                                    val playing = configured && engine.play(target)
-                                    casting = playing
-                                    statusMessage = if (playing) {
-                                        resources.getString(R.string.cast_playing, mediaName.orEmpty())
-                                    } else {
-                                        resources.getString(R.string.cast_failed)
-                                    }
+                                    castJob = job
                                 }
                             }
                         },
                     )
                     Surface(
-                        onClick = {
-                            val target = selected
-                            if (target != null) {
-                                scope.launch {
-                                    engine.stop(target)
-                                    mediaServer.stop()
-                                    casting = false
-                                    localUrl = null
-                                    statusMessage = null
-                                }
-                            }
-                        },
+                        onClick = ::stopCasting,
                         shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.size(56.dp),
@@ -245,11 +401,27 @@ fun CastScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+                if (preparing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.cast_preparing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (!statusMessage.isNullOrBlank()) {
                     Text(
                         text = statusMessage.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -1,8 +1,10 @@
 package com.aegissoft.dolphyx
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
@@ -123,6 +125,18 @@ class MainActivity : ComponentActivity() {
     private var widgetRoute by mutableStateOf<String?>(null)
     private var pendingPermissionAction: (() -> Unit)? = null
 
+    private val nfcStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != NfcAdapter.ACTION_ADAPTER_STATE_CHANGED) return
+            viewModel.nfcEngine.refreshAvailability()
+            // Turning NFC on from quick settings while the app is visible must arm
+            // reader mode without waiting for the next pause/resume cycle.
+            if (viewModel.nfcEngine.isNfcEnabled()) {
+                viewModel.nfcEngine.enableReaderMode(this@MainActivity)
+            }
+        }
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
@@ -216,11 +230,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.nfcEngine.refreshAvailability()
         viewModel.nfcEngine.enableReaderMode(this)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                nfcStateReceiver,
+                IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
         viewModel.refreshNetwork()
     }
 
     override fun onPause() {
+        runCatching { unregisterReceiver(nfcStateReceiver) }
         viewModel.nfcEngine.disableReaderMode(this)
         super.onPause()
     }

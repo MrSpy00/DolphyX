@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,6 +82,9 @@ fun HomeScreen(
     val isScanning by viewModel.bleEngine.isScanning.collectAsState()
     val devices by viewModel.bleEngine.devices.collectAsState()
     val connectedAddress by viewModel.bleEngine.connectedAddress.collectAsState()
+    val statusMessage by viewModel.bleEngine.statusMessage.collectAsState()
+    val statusIsError by viewModel.bleEngine.statusIsError.collectAsState()
+    val adapterEnabled by viewModel.bleEngine.adapterEnabled.collectAsState()
     val serviceRunning by DolphyXHardwareService.isRunning.collectAsState()
 
     var filterIndex by remember { mutableIntStateOf(0) }
@@ -158,6 +162,7 @@ fun HomeScreen(
                 DolphyPrimaryPillButton(
                     text = if (isScanning) stringResource(R.string.action_stop) else stringResource(R.string.home_scan_button),
                     icon = if (isScanning) Icons.Rounded.Stop else Icons.Rounded.BluetoothSearching,
+                    enabled = isScanning || adapterEnabled,
                     onClick = {
                         if (isScanning) {
                             viewModel.bleEngine.stopScan()
@@ -169,6 +174,27 @@ fun HomeScreen(
                         }
                     },
                 )
+                if (isScanning) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                val statusText = if (!adapterEnabled) {
+                    stringResource(R.string.ble_status_bt_disabled)
+                } else {
+                    statusMessage.orEmpty()
+                }
+                if (statusText.isNotBlank()) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (!adapterEnabled || statusIsError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = strongest?.let { "${it.name}  ${it.address}" }
                         ?: stringResource(R.string.home_lcd_idle_hint),
@@ -220,11 +246,25 @@ fun HomeScreen(
         if (filteredDevices.isEmpty()) {
             item {
                 DolphyXCard {
-                    DolphyEmptyState(
-                        title = stringResource(R.string.ble_empty_devices),
-                        subtitle = stringResource(R.string.home_devices_empty_hint),
-                        icon = Icons.Rounded.BluetoothSearching,
-                    )
+                    if (isScanning) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = stringResource(R.string.ble_scanning_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        DolphyEmptyState(
+                            title = stringResource(R.string.ble_empty_devices),
+                            subtitle = stringResource(R.string.home_devices_empty_hint),
+                            icon = Icons.Rounded.BluetoothSearching,
+                        )
+                    }
                 }
             }
         } else {

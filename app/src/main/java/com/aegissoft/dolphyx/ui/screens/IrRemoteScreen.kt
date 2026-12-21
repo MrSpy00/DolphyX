@@ -1,5 +1,7 @@
 package com.aegissoft.dolphyx.ui.screens
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
@@ -32,11 +35,13 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.data.CustomIrSignalRecord
 import com.aegissoft.dolphyx.data.IrRemoteSummary
+import com.aegissoft.dolphyx.engine.ir.ImportedIrSignal
 import com.aegissoft.dolphyx.engine.ir.IrFileImporter
 import com.aegissoft.dolphyx.data.IrSignal
 import com.aegissoft.dolphyx.ui.DolphyXViewModel
@@ -73,7 +80,9 @@ import com.aegissoft.dolphyx.ui.components.DolphySearchBar
 import com.aegissoft.dolphyx.ui.components.DolphyXCard
 import com.aegissoft.dolphyx.ui.components.DolphyXSectionHeader
 import com.aegissoft.dolphyx.ui.components.DolphyXStatusBadge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class IrTab { BROWSE, UNIVERSAL, FAVORITES, CUSTOM }
@@ -88,9 +97,11 @@ fun IrRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val selectedBrand by viewModel.selectedBrand.collectAsState()
     val selectedRemote by viewModel.selectedRemote.collectAsState()
-    val irStatusMessage by viewModel.irStatusMessage.collectAsState()
     val favoriteIds by viewModel.irFavorites.collectAsState()
     val favoriteSignals by viewModel.favoriteSignals.collectAsState()
+    val irLoading by viewModel.irLoading.collectAsState()
+    val irLoadError by viewModel.irLoadError.collectAsState()
+    val irQueryLoading by viewModel.irQueryLoading.collectAsState()
 
     val hasEmitter = viewModel.irEngine.hasIrEmitter()
     var tabIndex by remember { mutableIntStateOf(0) }
@@ -141,8 +152,59 @@ fun IrRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
             }
         }
 
-        when (tab) {
-            IrTab.BROWSE -> browseContent(
+        val needsDatabase = tab == IrTab.BROWSE || tab == IrTab.UNIVERSAL
+        when {
+            needsDatabase && irLoading -> {
+                item {
+                    DolphyXCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = stringResource(R.string.ir_loading),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            needsDatabase && irLoadError -> {
+                item {
+                    DolphyXCard {
+                        Text(
+                            text = stringResource(R.string.ir_load_failed),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(R.string.ir_load_failed_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.reloadIrDatabase() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.action_retry), maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            tab == IrTab.BROWSE -> browseContent(
                 viewModel = viewModel,
                 categories = categories,
                 brands = brands,
@@ -153,13 +215,14 @@ fun IrRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 selectedRemote = selectedRemote,
                 favoriteIds = favoriteIds,
                 brandQuery = brandQuery,
+                queryLoading = irQueryLoading,
                 onBrandQueryChange = {
                     brandQuery = it
                     viewModel.searchIrBrands(it)
                 },
             )
 
-            IrTab.UNIVERSAL -> {
+            tab == IrTab.UNIVERSAL -> {
                 item {
                     UniversalContent(
                         viewModel = viewModel,
@@ -169,7 +232,7 @@ fun IrRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 }
             }
 
-            IrTab.FAVORITES -> {
+            tab == IrTab.FAVORITES -> {
                 if (favoriteSignals.isEmpty()) {
                     item {
                         DolphyXCard {
@@ -191,7 +254,7 @@ fun IrRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 }
             }
 
-            IrTab.CUSTOM -> {
+            tab == IrTab.CUSTOM -> {
                 item {
                     CustomContent(viewModel = viewModel, hasEmitter = hasEmitter)
                 }
@@ -212,6 +275,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.browseContent(
     selectedRemote: IrRemoteSummary?,
     favoriteIds: Set<Long>,
     brandQuery: String,
+    queryLoading: Boolean,
     onBrandQueryChange: (String) -> Unit,
 ) {
     item {
@@ -248,20 +312,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.browseContent(
                     onSelect = viewModel::selectIrBrand,
                 )
             }
+            if (queryLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 
-    if (remotes.isEmpty()) {
+    if (remotes.isEmpty() && !queryLoading) {
         item {
             DolphyXCard {
-                Text(
-                    text = stringResource(R.string.ir_empty_results),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                DolphyEmptyState(
+                    title = stringResource(R.string.ir_empty_results),
+                    subtitle = stringResource(R.string.ir_empty_results_hint),
+                    icon = Icons.Rounded.SettingsRemote,
                 )
             }
         }
-    } else {
+    } else if (remotes.isNotEmpty()) {
         item {
             DolphyXCard {
                 DolphyFilterDropdown(
@@ -286,6 +353,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.browseContent(
             )
         }
     }
+    if (currentRemote != null && !queryLoading && signals.isEmpty()) {
+        item {
+            DolphyXCard {
+                Text(
+                    text = stringResource(R.string.ir_no_signals),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 private fun remoteLabel(remote: IrRemoteSummary): String {
@@ -307,20 +385,32 @@ private fun UniversalContent(
     var category by remember { mutableStateOf<String?>(null) }
     var remote by remember { mutableStateOf<IrRemoteSummary?>(null) }
     var signals by remember { mutableStateOf<List<IrSignal>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf(false) }
+    var reloadToken by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(categories) {
         if (category == null) category = categories.firstOrNull() ?: "TV"
     }
-    LaunchedEffect(category) {
+    LaunchedEffect(category, reloadToken) {
         val target = category ?: return@LaunchedEffect
         loading = true
-        withContext(Dispatchers.IO) {
-            val pair = viewModel.irDb.getFirstRemoteWithSignal(target, "power")
+        loadError = false
+        try {
+            val pair = withContext(Dispatchers.IO) {
+                viewModel.irDb.getFirstRemoteWithSignal(target, "power")
+            }
             remote = pair?.first
             signals = pair?.second.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            loadError = true
+            remote = null
+            signals = emptyList()
+        } finally {
+            loading = false
         }
-        loading = false
     }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -342,18 +432,43 @@ private fun UniversalContent(
                     )
                 }
             }
-            Text(
-                text = if (loading) {
-                    stringResource(R.string.status_scanning)
-                } else {
-                    remote?.let { "${it.brand} ${it.model}" } ?: stringResource(R.string.ir_universal_no_signal)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                }
+                Text(
+                    text = when {
+                        loading -> stringResource(R.string.ir_universal_loading)
+                        loadError -> stringResource(R.string.ir_universal_error)
+                        else -> remote?.let { "${it.brand} ${it.model}" }
+                            ?: stringResource(R.string.ir_universal_no_signal)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (loadError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (loadError) {
+                OutlinedButton(
+                    onClick = { reloadToken++ },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.action_retry), maxLines = 1)
+                }
+            }
         }
         if (signals.isNotEmpty()) {
             UniversalKeypad(
@@ -378,9 +493,12 @@ private fun CustomContent(
     var frequency by remember { mutableStateOf("38000") }
     var validationError by remember { mutableStateOf<String?>(null) }
     val savedSignals by viewModel.customIrSignals.collectAsState()
+    val status by viewModel.irStatusMessage.collectAsState()
     val customDefaultName = stringResource(R.string.ir_custom_default_name)
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var importMessage by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<CustomIrSignalRecord?>(null) }
     pendingDelete?.let { record ->
@@ -405,16 +523,27 @@ private fun CustomContent(
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            val parsed = text?.let { IrFileImporter.parse(it) }.orEmpty()
             val label = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "IR"
-            val count = viewModel.importCustomIrSignals(parsed, label)
-            importMessage = if (count > 0) {
-                resources.getQuantityString(R.plurals.ir_import_success, count, count)
-            } else {
-                resources.getString(R.string.ir_import_empty)
+            scope.launch {
+                importing = true
+                importMessage = null
+                try {
+                    when (val read = withContext(Dispatchers.IO) { readIrImport(context, uri) }) {
+                        IrImportRead.TooLarge -> {
+                            importMessage = resources.getString(R.string.ir_import_too_large)
+                        }
+                        is IrImportRead.Parsed -> {
+                            val count = viewModel.importCustomIrSignals(read.signals, label)
+                            importMessage = if (count > 0) {
+                                resources.getQuantityString(R.plurals.ir_import_success, count, count)
+                            } else {
+                                resources.getString(R.string.ir_import_empty)
+                            }
+                        }
+                    }
+                } finally {
+                    importing = false
+                }
             }
         }
     }
@@ -428,11 +557,19 @@ private fun CustomContent(
             )
             OutlinedButton(
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
+                enabled = !importing,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(imageVector = Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (importing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(imageVector = Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.ir_import))
+                Text(
+                    text = stringResource(if (importing) R.string.ir_importing else R.string.ir_import),
+                    maxLines = 1,
+                )
             }
             if (!importMessage.isNullOrBlank()) {
                 Text(
@@ -494,9 +631,6 @@ private fun CustomContent(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (!validationError.isNullOrBlank()) {
-                // The localized message is rendered below the action button.
-            }
             Button(
                 onClick = {
                     validationError = null
@@ -580,10 +714,9 @@ private fun CustomContent(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            val status = viewModel.irStatusMessage.collectAsState().value
             if (!status.isNullOrBlank()) {
                 Text(
-                    text = status,
+                    text = status.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     maxLines = 2,
@@ -646,6 +779,34 @@ private fun CustomContent(
                 }
             }
         }
+    }
+}
+
+private sealed interface IrImportRead {
+    data object TooLarge : IrImportRead
+    data class Parsed(val signals: List<ImportedIrSignal>) : IrImportRead
+}
+
+private const val MAX_IR_IMPORT_BYTES = 1024 * 1024
+
+private fun readIrImport(context: Context, uri: Uri): IrImportRead {
+    return try {
+        val text = context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_IR_IMPORT_BYTES) return IrImportRead.TooLarge
+                out.write(buffer, 0, read)
+            }
+            out.toString(Charsets.UTF_8.name())
+        } ?: return IrImportRead.Parsed(emptyList())
+        IrImportRead.Parsed(IrFileImporter.parse(text))
+    } catch (_: Exception) {
+        IrImportRead.Parsed(emptyList())
     }
 }
 

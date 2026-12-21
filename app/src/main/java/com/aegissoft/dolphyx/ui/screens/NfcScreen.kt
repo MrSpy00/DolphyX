@@ -1,5 +1,8 @@
 package com.aegissoft.dolphyx.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -31,7 +35,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +81,13 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     val activeHceText by DolphyXHceService.activeNdefText.collectAsState()
     val lastApduEvent by DolphyXHceService.lastApduEvent.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
 
-    val nfcSupported = viewModel.nfcEngine.isNfcSupported()
-    val nfcEnabled = viewModel.nfcEngine.isNfcEnabled()
+    val availability by viewModel.nfcEngine.availability.collectAsState()
+    val nfcSupported = availability.supported
+    val nfcEnabled = availability.enabled
+    val nfcReady = nfcSupported && nfcEnabled
 
     val tapFirstMessage = stringResource(R.string.nfc_tap_first)
     val writeSuccessMessage = stringResource(R.string.nfc_write_success)
@@ -159,6 +168,7 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 options = tabs,
                 selectedIndex = tabIndex,
                 onSelect = { tabIndex = it },
+                enabledOptions = listOf(nfcReady, nfcReady, nfcReady, true),
             )
         }
         item {
@@ -184,7 +194,52 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
             }
         }
 
-        when (NfcTab.entries[tabIndex]) {
+        val currentTab = NfcTab.entries[tabIndex]
+        if (currentTab != NfcTab.VAULT && !nfcReady) {
+            item {
+                DolphyXCard {
+                    DolphyEmptyState(
+                        title = stringResource(
+                            if (!nfcSupported) R.string.nfc_unavailable_title else R.string.nfc_disabled_title,
+                        ),
+                        subtitle = stringResource(
+                            if (!nfcSupported) R.string.nfc_unavailable_hint else R.string.nfc_disabled_hint,
+                        ),
+                        icon = Icons.Rounded.Nfc,
+                    )
+                    if (nfcSupported && !nfcEnabled) {
+                        Button(
+                            onClick = {
+                                val nfcSettingsOpened = runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+                                }.isSuccess
+                                if (!nfcSettingsOpened) {
+                                    val wirelessOpened = runCatching {
+                                        context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                                    }.isSuccess
+                                    if (!wirelessOpened) {
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.nfc_open_settings_failed),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.nfc_open_settings))
+                        }
+                    }
+                }
+            }
+        } else when (currentTab) {
             NfcTab.READ -> {
                 item {
                     DolphyXCard {
@@ -212,7 +267,11 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 tag.techList.forEach { tech ->
-                                    SuggestionChip(onClick = {}, label = { Text(text = tech) })
+                                    DolphyXStatusBadge(
+                                        label = tech,
+                                        active = true,
+                                        icon = Icons.Rounded.Nfc,
+                                    )
                                 }
                             }
                             Text(
@@ -438,6 +497,7 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                                 vaultRecords.forEach { record ->
                                     FilterChip(
                                         selected = record.ndefPayload.isNotBlank() && hceDraft == record.ndefPayload,
+                                        enabled = record.ndefPayload.isNotBlank(),
                                         onClick = {
                                             if (record.ndefPayload.isNotBlank()) {
                                                 hceDraft = record.ndefPayload

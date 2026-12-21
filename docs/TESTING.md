@@ -6,9 +6,15 @@
 .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-**Result (2.4.0):** 95/95 passing, 0 failures, 0 skipped.
+**Result (2.4.0):** 96/96 passing, 0 failures, 0 skipped.
 
 **Lint:** `lintDebug` 0 errors, 46 warnings (dependency updates, documented cleartext base config, battery-optimisation info).
+
+**Emulator verification (21 Dec 2026, v2.4.0):** the `Medium_Phone_API_37.0` emulator opened all 17
+routes on both the debug build and the R8-minified signed release — 0 fatal exceptions. Checked in
+the UI: NFC unavailable state disables Read/Write/Emulate while Vault stays usable; LAN without a
+network shows an explicit error and disabled scan; Cast discovery reports its result and the stop
+action appears while running; plugins loading/refresh and the reworked plugin cards render cleanly.
 
 **Device verification (10 Dec 2026, v2.3.0):** 14 routes opened on Honor Magic `PTP-N49`
 (Android 17 / API 37) at 100% and 130% system font scale, in Turkish and English, dark and
@@ -35,7 +41,7 @@ Interaction checks run on the same build:
 | `IrFileImporterTest` | 4 | `.ir` parsed/raw, multi-line raw, 0x bytes |
 | `ChatFramingTest` | 3 | Chunking, UTF-8 reassembly, partial frame |
 | `ChatCryptoTest` | 14 | ECDH agreement, P-256 point validation, v2 counter/AAD, replay rejection, legacy fallback, capability frame |
-| `CastEngineTest` | 4 | Range parsing, SSDP LOCATION, AVTransport URL |
+| `CastEngineTest` | 5 | Range parsing, SSDP LOCATION, AVTransport URL, prompt cancellation of discovery |
 | `IppPrintClientTest` | 3 | IPP 1.1 header, status code, URI path sanitisation |
 | `NetworkHardeningTest` | 14 | Private/LAN classification, SSDP LOCATION filter, XXE rejection, XML escaping, range parsing, constant-time token compare |
 | `RtspUrlTest` | 7 | RTSP/RTSPS validation, token round-trip, tamper rejection, credential-free label |
@@ -67,7 +73,7 @@ foreach ($route in $routes) {
 adb logcat -d -t 300 | Select-String "FATAL EXCEPTION"
 ```
 
-**Result:** all 14 routes open; 0 fatal exceptions.
+**Result:** all 17 routes open on debug and release builds; 0 fatal exceptions.
 
 Additional live checks:
 

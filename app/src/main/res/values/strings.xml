@@ -645,4 +645,50 @@
     <string name="printer_result_unknown">Printer returned status 0x%1$s.</string>
     <string name="printer_result_unreachable">Could not reach the printer.</string>
     <string name="printer_job_default">DolphyX print job</string>
+
+    <!-- Loading, error and cancellation states -->
+    <string name="action_retry">Retry</string>
+    <string name="ble_status_discovery_timeout">Service discovery timed out.</string>
+    <string name="ble_status_no_services">No GATT services found.</string>
+    <string name="ble_services_discovering">Discovering GATT services&#8230;</string>
+    <string name="ble_services_empty">No GATT services exposed by this device.</string>
+    <string name="ble_scanning_empty">Scanning for nearby BLE devices&#8230;</string>
+    <string name="nfc_unavailable_title">NFC is not available</string>
+    <string name="nfc_unavailable_hint">This device has no NFC hardware. The encrypted vault stays available.</string>
+    <string name="nfc_disabled_title">NFC is turned off</string>
+    <string name="nfc_disabled_hint">Turn on NFC in system settings to read, write and emulate tags. The encrypted vault stays available.</string>
+    <string name="nfc_open_settings">Open NFC settings</string>
+    <string name="nfc_open_settings_failed">Could not open NFC settings.</string>
+    <string name="lan_no_network">No Wi-Fi LAN address. Connect to a network first.</string>
+    <string name="lan_scan_cancelled">Scan cancelled. Partial results are shown.</string>
+    <string name="lan_scan_timeout">Scan timed out. Partial results are shown.</string>
+    <string name="lan_dns_running">Resolving&#8230;</string>
+    <string name="lan_tls_running">Checking&#8230;</string>
+    <string name="lan_dns_timeout">DNS lookup timed out.</string>
+    <string name="lan_tls_timeout">TLS inspection timed out.</string>
+    <string name="cast_discovering">Searching for renderers&#8230;</string>
+    <string name="cast_discovery_cancelled">Discovery cancelled.</string>
+    <string name="cast_discovery_timeout">Discovery timed out.</string>
+    <string name="cast_discovery_failed">Discovery failed.</string>
+    <plurals name="cast_discovery_found">
+        <item quantity="one">%1$d renderer found</item>
+        <item quantity="other">%1$d renderers found</item>
+    </plurals>
+    <string name="cast_preparing">Preparing stream&#8230;</string>
+    <string name="printer_discovering">Searching for printers on your network&#8230;</string>
+    <string name="printer_printing">Sending print job&#8230;</string>
+    <string name="ir_loading">Loading IR database&#8230;</string>
+    <string name="ir_load_failed">IR database could not be loaded.</string>
+    <string name="ir_load_failed_hint">Check that the bundled IR database is intact, then retry.</string>
+    <string name="ir_empty_results_hint">Try another category, brand or search term.</string>
+    <string name="ir_no_signals">This remote has no signals in the database.</string>
+    <string name="ir_universal_loading">Searching the local IR database&#8230;</string>
+    <string name="ir_universal_error">Could not read the IR database.</string>
+    <string name="ir_importing">Importing&#8230;</string>
+    <string name="ir_import_too_large">File is too large to import (1 MB max).</string>
+    <string name="plugins_refreshing">Refreshing&#8230;</string>
+    <string name="plugins_loading">Loading plugins&#8230;</string>
+    <string name="plugins_empty_hint">Paste a plugin JSON above to verify its SHA-256 signature.</string>
+    <string name="ble_empty_devices_hint">Grant Bluetooth permissions and start a scan.</string>
+    <string name="ble_status_discovery_start_failed">Could not start GATT service discovery.</string>
 </resources>

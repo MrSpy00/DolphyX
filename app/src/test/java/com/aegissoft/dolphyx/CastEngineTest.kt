@@ -2,8 +2,15 @@ package com.aegissoft.dolphyx
 
 import com.aegissoft.dolphyx.engine.cast.DlnaCastEngine
 import com.aegissoft.dolphyx.engine.cast.LocalMediaServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CastEngineTest {
@@ -47,5 +54,18 @@ class CastEngineTest {
         val (name, control) = DlnaCastEngine.parseDeviceDescription(xml, "http://192.168.1.20:49152/desc.xml")
         assertEquals("Salon TV", name)
         assertEquals("http://192.168.1.20:49152/upnp/control/avt", control)
+    }
+
+    @Test
+    fun discoverStopsPromptlyWhenCancelled() = runBlocking {
+        val engine = DlnaCastEngine()
+        val started = System.nanoTime()
+        withTimeout(4_000) {
+            val job = launch(Dispatchers.Default) { engine.discover(timeoutMs = 30_000) }
+            delay(200)
+            job.cancelAndJoin()
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("Cancellation took ${elapsedMs}ms", elapsedMs < 3_500)
     }
 }

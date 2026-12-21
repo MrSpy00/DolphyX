@@ -12,14 +12,25 @@ import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.data.OuiDatabaseHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -38,6 +49,15 @@ data class GattServiceInfo(
     val characteristicUuids: List<String>,
 )
 
+/** Lifecycle of the GATT service discovery on the connected device. */
+enum class GattDiscoveryState {
+    IDLE,
+    DISCOVERING,
+    READY,
+    EMPTY,
+    FAILED,
+}
+
 class BleDiagnosticEngine(
     context: Context,
     private val ouiDb: OuiDatabaseHelper,
@@ -48,6 +68,10 @@ class BleDiagnosticEngine(
     private val bleScanner: BluetoothLeScanner? get() = bluetoothAdapter?.bluetoothLeScanner
 
     private val discoveredMap = ConcurrentHashMap<String, BleDeviceItem>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val _adapterEnabled = MutableStateFlow(isBluetoothEnabled())
+    val adapterEnabled: StateFlow<Boolean> = _adapterEnabled.asStateFlow()
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -58,13 +82,42 @@ class BleDiagnosticEngine(
     private val _gattServices = MutableStateFlow<List<GattServiceInfo>>(emptyList())
     val gattServices: StateFlow<List<GattServiceInfo>> = _gattServices.asStateFlow()
 
+    private val _gattDiscoveryState = MutableStateFlow(GattDiscoveryState.IDLE)
+    val gattDiscoveryState: StateFlow<GattDiscoveryState> = _gattDiscoveryState.asStateFlow()
+
+    private val _connectingAddress = MutableStateFlow<String?>(null)
+    val connectingAddress: StateFlow<String?> = _connectingAddress.asStateFlow()
+
     private val _connectedAddress = MutableStateFlow<String?>(null)
     val connectedAddress: StateFlow<String?> = _connectedAddress.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _statusIsError = MutableStateFlow(false)
+    val statusIsError: StateFlow<Boolean> = _statusIsError.asStateFlow()
+
     private var activeGatt: BluetoothGatt? = null
+    private var discoveryTimeoutJob: Job? = null
+
+    private val adapterStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                refreshAdapterState()
+            }
+        }
+    }
+
+    init {
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                adapterStateReceiver,
+                IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w(TAG, "Unable to register Bluetooth adapter receiver", it) }
+    }
 
     private val scanCallback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
@@ -90,7 +143,7 @@ class BleDiagnosticEngine(
 
         override fun onScanFailed(errorCode: Int) {
             _isScanning.value = false
-            _statusMessage.value = appContext.getString(R.string.ble_status_scan_failed, errorCode)
+            setStatus(appContext.getString(R.string.ble_status_scan_failed, errorCode), isError = true)
             Log.w(TAG, "BLE scan failed with errorCode=$errorCode")
         }
     }
@@ -101,9 +154,12 @@ class BleDiagnosticEngine(
             val addr = gatt.device?.address
             if (status != BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_CONNECTED) {
                 Log.w(TAG, "GATT connection state error status=$status newState=$newState addr=$addr")
+                cancelDiscoveryTimeout()
+                _connectingAddress.value = null
                 _connectedAddress.value = null
                 _gattServices.value = emptyList()
-                _statusMessage.value = appContext.getString(R.string.ble_status_gatt_disconnected, status)
+                _gattDiscoveryState.value = GattDiscoveryState.IDLE
+                setStatus(appContext.getString(R.string.ble_status_gatt_disconnected, status), isError = true)
                 gatt.close()
                 if (activeGatt === gatt) {
                     activeGatt = null
@@ -112,18 +168,17 @@ class BleDiagnosticEngine(
             }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    _connectingAddress.value = null
                     _connectedAddress.value = addr
-                    _statusMessage.value = appContext.getString(R.string.ble_status_connecting_discovering, addr)
-                    try {
-                        gatt.discoverServices()
-                    } catch (e: SecurityException) {
-                        _statusMessage.value = appContext.getString(R.string.ble_status_discovery_permission, e.message.orEmpty())
-                    }
+                    startServiceDiscovery(gatt)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    cancelDiscoveryTimeout()
+                    _connectingAddress.value = null
                     _connectedAddress.value = null
                     _gattServices.value = emptyList()
-                    _statusMessage.value = appContext.getString(R.string.ble_status_disconnected, addr)
+                    _gattDiscoveryState.value = GattDiscoveryState.IDLE
+                    setStatus(appContext.getString(R.string.ble_status_disconnected, addr))
                     gatt.close()
                     if (activeGatt === gatt) {
                         activeGatt = null
@@ -133,6 +188,7 @@ class BleDiagnosticEngine(
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            cancelDiscoveryTimeout()
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 val infos = gatt.services.orEmpty().map { svc ->
                     GattServiceInfo(
@@ -141,19 +197,34 @@ class BleDiagnosticEngine(
                     )
                 }
                 _gattServices.value = infos
-                _statusMessage.value = appContext.getString(R.string.ble_status_services_found, infos.size)
+                _gattDiscoveryState.value = if (infos.isEmpty()) {
+                    GattDiscoveryState.EMPTY
+                } else {
+                    GattDiscoveryState.READY
+                }
+                if (infos.isEmpty()) {
+                    setStatus(appContext.getString(R.string.ble_status_no_services))
+                } else {
+                    setStatus(appContext.getString(R.string.ble_status_services_found, infos.size))
+                }
             } else {
-                _statusMessage.value = appContext.getString(R.string.ble_status_discovery_failed, status)
+                _gattDiscoveryState.value = GattDiscoveryState.FAILED
+                setStatus(appContext.getString(R.string.ble_status_discovery_failed, status), isError = true)
             }
         }
     }
 
     fun isBluetoothEnabled(): Boolean = bluetoothAdapter?.isEnabled == true
 
+    fun refreshAdapterState() {
+        _adapterEnabled.value = isBluetoothEnabled()
+    }
+
     @SuppressLint("MissingPermission")
     fun refreshBondedDevices() {
+        refreshAdapterState()
         val adapter = bluetoothAdapter ?: run {
-            _statusMessage.value = appContext.getString(R.string.ble_status_adapter_unavailable)
+            setStatus(appContext.getString(R.string.ble_status_adapter_unavailable), isError = true)
             return
         }
         try {
@@ -176,23 +247,24 @@ class BleDiagnosticEngine(
             }
             publishDevices()
         } catch (e: SecurityException) {
-            _statusMessage.value = appContext.getString(R.string.ble_status_bonded_permission, e.message.orEmpty())
+            setStatus(appContext.getString(R.string.ble_status_bonded_permission, e.message.orEmpty()), isError = true)
             Log.w(TAG, "SecurityException reading bondedDevices", e)
         }
     }
 
     @SuppressLint("MissingPermission")
     fun startScan() {
+        refreshAdapterState()
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
-            _statusMessage.value = appContext.getString(R.string.ble_status_bt_disabled)
+            setStatus(appContext.getString(R.string.ble_status_bt_disabled), isError = true)
             return
         }
         // Always populate bonded devices first so connected A2DP/HFP audio/IoT devices appear
         refreshBondedDevices()
 
         val scanner = bleScanner ?: run {
-            _statusMessage.value = appContext.getString(R.string.ble_status_scanner_unavailable)
+            setStatus(appContext.getString(R.string.ble_status_scanner_unavailable), isError = true)
             return
         }
         if (_isScanning.value) return
@@ -203,10 +275,10 @@ class BleDiagnosticEngine(
         try {
             scanner.startScan(null, settings, scanCallback)
             _isScanning.value = true
-            _statusMessage.value = appContext.getString(R.string.ble_status_scan_active)
+            setStatus(appContext.getString(R.string.ble_status_scan_active))
         } catch (e: SecurityException) {
             _isScanning.value = false
-            _statusMessage.value = appContext.getString(R.string.ble_status_scan_permission, e.message.orEmpty())
+            setStatus(appContext.getString(R.string.ble_status_scan_permission, e.message.orEmpty()), isError = true)
             Log.w(TAG, "SecurityException in startScan", e)
         }
     }
@@ -222,33 +294,103 @@ class BleDiagnosticEngine(
             Log.w(TAG, "IllegalStateException in stopScan", e)
         } finally {
             _isScanning.value = false
-            _statusMessage.value = appContext.getString(R.string.ble_status_scan_stopped)
+            setStatus(appContext.getString(R.string.ble_status_scan_stopped))
         }
     }
 
     @SuppressLint("MissingPermission")
     fun connectGatt(address: String) {
         val adapter = bluetoothAdapter ?: run {
-            _statusMessage.value = appContext.getString(R.string.ble_status_adapter_unavailable)
+            setStatus(appContext.getString(R.string.ble_status_adapter_unavailable), isError = true)
             return
         }
         disconnectGatt()
         try {
             val device = adapter.getRemoteDevice(address)
-            _statusMessage.value = appContext.getString(R.string.ble_status_connecting, address)
+            _connectingAddress.value = address
+            _gattDiscoveryState.value = GattDiscoveryState.IDLE
+            setStatus(appContext.getString(R.string.ble_status_connecting, address))
             activeGatt = device.connectGatt(
                 appContext,
                 false,
                 gattCallback,
                 BluetoothDevice.TRANSPORT_LE,
             )
+            if (activeGatt == null) {
+                _connectingAddress.value = null
+                setStatus(appContext.getString(R.string.ble_status_gatt_disconnected, 0), isError = true)
+            }
         } catch (e: SecurityException) {
-            _statusMessage.value = appContext.getString(R.string.ble_status_connect_permission, e.message.orEmpty())
+            _connectingAddress.value = null
+            setStatus(appContext.getString(R.string.ble_status_connect_permission, e.message.orEmpty()), isError = true)
             Log.w(TAG, "SecurityException in connectGatt", e)
         } catch (e: IllegalArgumentException) {
-            _statusMessage.value = appContext.getString(R.string.ble_status_invalid_address, address)
+            _connectingAddress.value = null
+            setStatus(appContext.getString(R.string.ble_status_invalid_address, address), isError = true)
             Log.w(TAG, "Invalid address in connectGatt: $address", e)
         }
+    }
+
+    /** Retries GATT service discovery on the active connection after a failure or empty result. */
+    @SuppressLint("MissingPermission")
+    fun retryServiceDiscovery() {
+        val gatt = activeGatt ?: return
+        if (_gattDiscoveryState.value == GattDiscoveryState.DISCOVERING) return
+        startServiceDiscovery(gatt)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startServiceDiscovery(gatt: BluetoothGatt) {
+        cancelDiscoveryTimeout()
+        _gattServices.value = emptyList()
+        _gattDiscoveryState.value = GattDiscoveryState.DISCOVERING
+        setStatus(
+            appContext.getString(
+                R.string.ble_status_connecting_discovering,
+                gatt.device?.address.orEmpty(),
+            ),
+        )
+        val started = try {
+            gatt.discoverServices()
+        } catch (e: SecurityException) {
+            _gattDiscoveryState.value = GattDiscoveryState.FAILED
+            setStatus(
+                appContext.getString(R.string.ble_status_discovery_permission, e.message.orEmpty()),
+                isError = true,
+            )
+            false
+        }
+        if (!started) {
+            if (_gattDiscoveryState.value == GattDiscoveryState.DISCOVERING) {
+                _gattDiscoveryState.value = GattDiscoveryState.FAILED
+                setStatus(
+                    appContext.getString(R.string.ble_status_discovery_start_failed),
+                    isError = true,
+                )
+            }
+            return
+        }
+        discoveryTimeoutJob?.cancel()
+        discoveryTimeoutJob = scope.launch {
+            delay(GATT_DISCOVERY_TIMEOUT_MS)
+            if (activeGatt === gatt && _gattDiscoveryState.value == GattDiscoveryState.DISCOVERING) {
+                _gattDiscoveryState.value = GattDiscoveryState.FAILED
+                setStatus(
+                    appContext.getString(R.string.ble_status_discovery_timeout),
+                    isError = true,
+                )
+            }
+        }
+    }
+
+    private fun cancelDiscoveryTimeout() {
+        discoveryTimeoutJob?.cancel()
+        discoveryTimeoutJob = null
+    }
+
+    private fun setStatus(message: String, isError: Boolean = false) {
+        _statusMessage.value = message
+        _statusIsError.value = isError
     }
 
     @SuppressLint("MissingPermission")
@@ -271,7 +413,7 @@ class BleDiagnosticEngine(
                 gatt.writeCharacteristic(characteristic)
             }
         } catch (e: SecurityException) {
-            _statusMessage.value = appContext.getString(R.string.ble_status_write_permission, e.message.orEmpty())
+            setStatus(appContext.getString(R.string.ble_status_write_permission, e.message.orEmpty()), isError = true)
             Log.w(TAG, "SecurityException in writeCharacteristic", e)
             false
         }
@@ -279,6 +421,11 @@ class BleDiagnosticEngine(
 
     @SuppressLint("MissingPermission")
     fun disconnectGatt() {
+        cancelDiscoveryTimeout()
+        _connectingAddress.value = null
+        _connectedAddress.value = null
+        _gattServices.value = emptyList()
+        _gattDiscoveryState.value = GattDiscoveryState.IDLE
         val gatt = activeGatt ?: return
         activeGatt = null
         try {
@@ -291,14 +438,14 @@ class BleDiagnosticEngine(
             } catch (e: SecurityException) {
                 Log.w(TAG, "SecurityException in gatt.close", e)
             }
-            _connectedAddress.value = null
-            _gattServices.value = emptyList()
         }
     }
 
     fun release() {
         stopScan()
         disconnectGatt()
+        runCatching { appContext.unregisterReceiver(adapterStateReceiver) }
+        scope.cancel()
     }
 
     private fun publishDevices() {
@@ -330,5 +477,6 @@ class BleDiagnosticEngine(
 
     companion object {
         private const val TAG = "BleDiagnosticEngine"
+        private const val GATT_DISCOVERY_TIMEOUT_MS = 10_000L
     }
 }

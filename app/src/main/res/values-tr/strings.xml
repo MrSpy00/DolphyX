@@ -644,4 +644,50 @@
     <string name="printer_result_unknown">Yazıcı durum kodu 0x%1$s.</string>
     <string name="printer_result_unreachable">Yazıcıya ulaşılamadı.</string>
     <string name="printer_job_default">DolphyX yazdırma işi</string>
+
+    <!-- Yükleme, hata ve iptal durumları -->
+    <string name="action_retry">Yeniden dene</string>
+    <string name="ble_status_discovery_timeout">Servis keşfi zaman aşımına uğradı.</string>
+    <string name="ble_status_no_services">GATT servisi bulunamadı.</string>
+    <string name="ble_services_discovering">GATT servisleri aranıyor&#8230;</string>
+    <string name="ble_services_empty">Bu cihaz hiçbir GATT servisi sunmuyor.</string>
+    <string name="ble_scanning_empty">Yakındaki BLE cihazları taranıyor&#8230;</string>
+    <string name="nfc_unavailable_title">NFC kullanılamıyor</string>
+    <string name="nfc_unavailable_hint">Bu cihazda NFC donanımı yok. Şifreli kasa kullanılabilir.</string>
+    <string name="nfc_disabled_title">NFC kapalı</string>
+    <string name="nfc_disabled_hint">Etiket okumak, yazmak ve emüle etmek için sistem ayarlarından NFC\'yi açın. Şifreli kasa kullanılabilir.</string>
+    <string name="nfc_open_settings">NFC ayarlarını aç</string>
+    <string name="nfc_open_settings_failed">NFC ayarları açılamadı.</string>
+    <string name="lan_no_network">Wi-Fi LAN adresi yok. Önce bir ağa bağlanın.</string>
+    <string name="lan_scan_cancelled">Tarama iptal edildi. Kısmi sonuçlar gösteriliyor.</string>
+    <string name="lan_scan_timeout">Tarama zaman aşımına uğradı. Kısmi sonuçlar gösteriliyor.</string>
+    <string name="lan_dns_running">Çözümleniyor&#8230;</string>
+    <string name="lan_tls_running">Kontrol ediliyor&#8230;</string>
+    <string name="lan_dns_timeout">DNS sorgusu zaman aşımına uğradı.</string>
+    <string name="lan_tls_timeout">TLS incelemesi zaman aşımına uğradı.</string>
+    <string name="cast_discovering">Oynatıcılar aranıyor&#8230;</string>
+    <string name="cast_discovery_cancelled">Keşif iptal edildi.</string>
+    <string name="cast_discovery_timeout">Keşif zaman aşımına uğradı.</string>
+    <string name="cast_discovery_failed">Keşif başarısız.</string>
+    <plurals name="cast_discovery_found">
+        <item quantity="one">%1$d oynatıcı bulundu</item>
+        <item quantity="other">%1$d oynatıcı bulundu</item>
+    </plurals>
+    <string name="cast_preparing">Yayın hazırlanıyor&#8230;</string>
+    <string name="printer_discovering">Ağdaki yazıcılar aranıyor&#8230;</string>
+    <string name="printer_printing">Yazdırma işi gönderiliyor&#8230;</string>
+    <string name="ir_loading">IR veritabanı yükleniyor&#8230;</string>
+    <string name="ir_load_failed">IR veritabanı yüklenemedi.</string>
+    <string name="ir_load_failed_hint">Paketteki IR veritabanının sağlam olduğunu kontrol edip yeniden deneyin.</string>
+    <string name="ir_empty_results_hint">Başka bir kategori, marka veya arama terimi deneyin.</string>
+    <string name="ir_no_signals">Bu kumandanın veritabanında sinyali yok.</string>
+    <string name="ir_universal_loading">Yerel IR veritabanı aranıyor&#8230;</string>
+    <string name="ir_universal_error">IR veritabanı okunamadı.</string>
+    <string name="ir_importing">İçe aktarılıyor&#8230;</string>
+    <string name="ir_import_too_large">Dosya içe aktarmak için çok büyük (en fazla 1 MB).</string>
+    <string name="plugins_refreshing">Yenileniyor&#8230;</string>
+    <string name="plugins_loading">Eklentiler yükleniyor&#8230;</string>
+    <string name="plugins_empty_hint">Bir eklentinin SHA-256 imzasını doğrulamak için yukarıdaki alana JSON yapıştırın.</string>
+    <string name="ble_empty_devices_hint">Bluetooth izinlerini verip bir tarama başlatın.</string>
+    <string name="ble_status_discovery_start_failed">GATT servis keşfi başlatılamadı.</string>
 </resources>

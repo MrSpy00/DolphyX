@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -117,6 +118,14 @@ fun PrinterScreen(onBack: () -> Unit) {
                         onClick = { if (discovering) engine.stop() else engine.start() },
                     )
                 }
+                if (discovering) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = stringResource(R.string.printer_discovering),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (!discoveryStatus.isNullOrBlank()) {
                     Text(
                         text = discoveryStatus.orEmpty(),
@@ -200,7 +209,7 @@ fun PrinterScreen(onBack: () -> Unit) {
                     )
                 }
                 DolphyPrimaryPillButton(
-                    text = stringResource(R.string.printer_print),
+                    text = if (printing) stringResource(R.string.printer_printing) else stringResource(R.string.printer_print),
                     icon = Icons.Rounded.Print,
                     enabled = !printing,
                     onClick = {
@@ -244,6 +253,9 @@ fun PrinterScreen(onBack: () -> Unit) {
                         }
                     },
                 )
+                if (printing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
                 if (!printStatus.isNullOrBlank()) {
                     Text(
                         text = printStatus.orEmpty(),

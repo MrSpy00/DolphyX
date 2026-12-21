@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Central ViewModel coordinating DolphyX hardware, database, security, and plugin engines.
@@ -131,6 +132,19 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     private val _plugins = MutableStateFlow<List<PluginVerificationResult>>(emptyList())
     val plugins: StateFlow<List<PluginVerificationResult>> = _plugins.asStateFlow()
 
+    private val _pluginsLoading = MutableStateFlow(true)
+    val pluginsLoading: StateFlow<Boolean> = _pluginsLoading.asStateFlow()
+
+    private val _irLoading = MutableStateFlow(true)
+    val irLoading: StateFlow<Boolean> = _irLoading.asStateFlow()
+
+    private val _irLoadError = MutableStateFlow(false)
+    val irLoadError: StateFlow<Boolean> = _irLoadError.asStateFlow()
+
+    private val _irQueryLoading = MutableStateFlow(false)
+    val irQueryLoading: StateFlow<Boolean> = _irQueryLoading.asStateFlow()
+    private val irQueryCounter = AtomicInteger(0)
+
     private val _irCategories = MutableStateFlow<List<String>>(emptyList())
     val irCategories: StateFlow<List<String>> = _irCategories.asStateFlow()
 
@@ -165,23 +179,9 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     private fun loadInitialData() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                _irdbStats.value = irDb.getStats()
-                _irCategories.value = irDb.getCategories()
-                val brands = irDb.getBrands(null, "")
-                _irBrands.value = brands
-                if (brands.isNotEmpty()) {
-                    val firstBrand = brands.first()
-                    _selectedBrand.value = firstBrand
-                    val remotes = irDb.getRemotes(firstBrand, null, "")
-                    _irRemotes.value = remotes
-                    if (remotes.isNotEmpty()) {
-                        val firstRemote = remotes.first()
-                        _selectedRemote.value = firstRemote
-                        _irSignals.value = irDb.getSignals(firstRemote.id)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to load IRDB: ${e.message}")
+                loadIrDatabase()
+            } finally {
+                _irLoading.value = false
             }
             try {
                 _ouiCount.value = ouiDb.getCount()
@@ -197,8 +197,74 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
                 _plugins.value = pluginEngine.loadBundledPlugins(getApplication())
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to load bundled plugins: ${e.message}")
+            } finally {
+                _pluginsLoading.value = false
             }
             refreshFavoriteSignals()
+        }
+    }
+
+    private suspend fun loadIrDatabase() {
+        try {
+            _irdbStats.value = irDb.getStats()
+            _irCategories.value = irDb.getCategories()
+            val brands = irDb.getBrands(null, "")
+            _irBrands.value = brands
+            if (brands.isNotEmpty()) {
+                val firstBrand = brands.first()
+                _selectedBrand.value = firstBrand
+                val remotes = irDb.getRemotes(firstBrand, null, "")
+                _irRemotes.value = remotes
+                if (remotes.isNotEmpty()) {
+                    val firstRemote = remotes.first()
+                    _selectedRemote.value = firstRemote
+                    _irSignals.value = irDb.getSignals(firstRemote.id)
+                } else {
+                    _selectedRemote.value = null
+                    _irSignals.value = emptyList()
+                }
+            } else {
+                _selectedBrand.value = null
+                _selectedRemote.value = null
+                _irRemotes.value = emptyList()
+                _irSignals.value = emptyList()
+            }
+            _irLoadError.value = false
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load IRDB: ${e.message}")
+            _irCategories.value = emptyList()
+            _irBrands.value = emptyList()
+            _irRemotes.value = emptyList()
+            _irSignals.value = emptyList()
+            _selectedBrand.value = null
+            _selectedRemote.value = null
+            _irLoadError.value = true
+        }
+    }
+
+    fun reloadIrDatabase() {
+        if (_irLoading.value) return
+        _irLoading.value = true
+        _irLoadError.value = false
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                loadIrDatabase()
+            } finally {
+                _irLoading.value = false
+            }
+        }
+    }
+
+    private fun beginIrQuery() {
+        if (irQueryCounter.incrementAndGet() == 1) {
+            _irQueryLoading.value = true
+        }
+    }
+
+    private fun endIrQuery() {
+        if (irQueryCounter.decrementAndGet() <= 0) {
+            irQueryCounter.set(0)
+            _irQueryLoading.value = false
         }
     }
 
@@ -363,8 +429,16 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun reloadPlugins() {
+        if (_pluginsLoading.value) return
+        _pluginsLoading.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            _plugins.value = pluginEngine.loadBundledPlugins(getApplication())
+            try {
+                _plugins.value = pluginEngine.loadBundledPlugins(getApplication())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to reload plugins: ${e.message}")
+            } finally {
+                _pluginsLoading.value = false
+            }
         }
     }
 
@@ -381,20 +455,29 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     fun selectIrCategory(category: String?) {
         _selectedCategory.value = category
         viewModelScope.launch(Dispatchers.IO) {
-            val brands = irDb.getBrands(category, irBrandQuery)
-            _irBrands.value = brands
-            val targetBrand = _selectedBrand.value?.takeIf { it in brands } ?: brands.firstOrNull()
-            _selectedBrand.value = targetBrand
-            if (targetBrand != null) {
-                val remotes = irDb.getRemotes(targetBrand, category, "")
-                _irRemotes.value = remotes
-                val firstRemote = remotes.firstOrNull()
-                _selectedRemote.value = firstRemote
-                _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
-            } else {
-                _irRemotes.value = emptyList()
-                _selectedRemote.value = null
-                _irSignals.value = emptyList()
+            beginIrQuery()
+            try {
+                val brands = irDb.getBrands(category, irBrandQuery)
+                _irBrands.value = brands
+                val targetBrand = _selectedBrand.value?.takeIf { it in brands } ?: brands.firstOrNull()
+                _selectedBrand.value = targetBrand
+                if (targetBrand != null) {
+                    val remotes = irDb.getRemotes(targetBrand, category, "")
+                    _irRemotes.value = remotes
+                    val firstRemote = remotes.firstOrNull()
+                    _selectedRemote.value = firstRemote
+                    _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
+                } else {
+                    _irRemotes.value = emptyList()
+                    _selectedRemote.value = null
+                    _irSignals.value = emptyList()
+                }
+                _irLoadError.value = false
+            } catch (e: Exception) {
+                Log.w(TAG, "IR category query failed: ${e.message}")
+                _irLoadError.value = true
+            } finally {
+                endIrQuery()
             }
         }
     }
@@ -402,20 +485,29 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     fun searchIrBrands(query: String) {
         irBrandQuery = query
         viewModelScope.launch(Dispatchers.IO) {
-            val brands = irDb.getBrands(_selectedCategory.value, query)
-            _irBrands.value = brands
-            val targetBrand = _selectedBrand.value?.takeIf { it in brands } ?: brands.firstOrNull()
-            _selectedBrand.value = targetBrand
-            if (targetBrand != null) {
-                val remotes = irDb.getRemotes(targetBrand, _selectedCategory.value, "")
-                _irRemotes.value = remotes
-                val firstRemote = remotes.firstOrNull()
-                _selectedRemote.value = firstRemote
-                _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
-            } else {
-                _irRemotes.value = emptyList()
-                _selectedRemote.value = null
-                _irSignals.value = emptyList()
+            beginIrQuery()
+            try {
+                val brands = irDb.getBrands(_selectedCategory.value, query)
+                _irBrands.value = brands
+                val targetBrand = _selectedBrand.value?.takeIf { it in brands } ?: brands.firstOrNull()
+                _selectedBrand.value = targetBrand
+                if (targetBrand != null) {
+                    val remotes = irDb.getRemotes(targetBrand, _selectedCategory.value, "")
+                    _irRemotes.value = remotes
+                    val firstRemote = remotes.firstOrNull()
+                    _selectedRemote.value = firstRemote
+                    _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
+                } else {
+                    _irRemotes.value = emptyList()
+                    _selectedRemote.value = null
+                    _irSignals.value = emptyList()
+                }
+                _irLoadError.value = false
+            } catch (e: Exception) {
+                Log.w(TAG, "IR brand search failed: ${e.message}")
+                _irLoadError.value = true
+            } finally {
+                endIrQuery()
             }
         }
     }
@@ -423,18 +515,36 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     fun selectIrBrand(brand: String) {
         _selectedBrand.value = brand
         viewModelScope.launch(Dispatchers.IO) {
-            val remotes = irDb.getRemotes(brand, _selectedCategory.value, "")
-            _irRemotes.value = remotes
-            val firstRemote = remotes.firstOrNull()
-            _selectedRemote.value = firstRemote
-            _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
+            beginIrQuery()
+            try {
+                val remotes = irDb.getRemotes(brand, _selectedCategory.value, "")
+                _irRemotes.value = remotes
+                val firstRemote = remotes.firstOrNull()
+                _selectedRemote.value = firstRemote
+                _irSignals.value = if (firstRemote != null) irDb.getSignals(firstRemote.id) else emptyList()
+                _irLoadError.value = false
+            } catch (e: Exception) {
+                Log.w(TAG, "IR brand query failed: ${e.message}")
+                _irLoadError.value = true
+            } finally {
+                endIrQuery()
+            }
         }
     }
 
     fun selectIrRemote(remote: IrRemoteSummary) {
         _selectedRemote.value = remote
         viewModelScope.launch(Dispatchers.IO) {
-            _irSignals.value = irDb.getSignals(remote.id)
+            beginIrQuery()
+            try {
+                _irSignals.value = irDb.getSignals(remote.id)
+                _irLoadError.value = false
+            } catch (e: Exception) {
+                Log.w(TAG, "IR signal query failed: ${e.message}")
+                _irLoadError.value = true
+            } finally {
+                endIrQuery()
+            }
         }
     }
 
@@ -451,6 +561,7 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         bleEngine.release()
+        nfcEngine.release()
         hidController.release()
         qrServer.stop()
         irDb.close()

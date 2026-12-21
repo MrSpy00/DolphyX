@@ -81,7 +81,7 @@ See [TESTING.md](TESTING.md) for verification details.
 
 | Version | Date | Summary |
 | :--- | :--- | :--- |
-| 2.4.0 (`versionCode 7`) | 2026-12-21 | Critical runtime/network fixes (HID API 26 crash, LAN cleartext guard, authenticated media server, XXE-safe DLNA, IPP 1.1, permission flow), hardened chat v2, IR/NFC/data fixes, accessibility + localisation polish, in-app RTSP player, LED strip, scooter telemetry, USB IR dongle, R8 release build, 95 unit tests |
+| 2.4.0 (`versionCode 7`) | 2026-12-21 | Critical runtime/network fixes (HID API 26 crash, LAN cleartext guard, authenticated media server, XXE-safe DLNA, IPP 1.1, permission flow), hardened chat v2, IR/NFC/data fixes, accessibility + localisation polish, cancellable scans/discovery with explicit loading, empty and error states, NFC-disabled tab guards, plugin layout polish, in-app RTSP player, LED strip, scooter telemetry, USB IR dongle, R8 release build, 96 unit tests |
 | 2.3.0 (`versionCode 6`) | 2026-12-10 | Chat link encryption (ECDH P-256 + HKDF + AES-256-GCM, fingerprint UI, plaintext fallback), API 33- callback compatibility, Android 17 verification |
 | 2.2.1 (`versionCode 5`) | 2026-11-25 | Dock navigation fix, no rectangular ripple edges, real interface identity under VPN, plugin meta strings, 540-key parity |
 | 2.2.0 (`versionCode 4`) | 2026-11-25 | Adaptive layout pass, light/dark/system themes, six accents + Material You, Aseprite logo, honest state reporting |
