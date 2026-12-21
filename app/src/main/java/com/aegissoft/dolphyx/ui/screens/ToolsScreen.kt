@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.ElectricScooter
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Print
@@ -70,9 +72,12 @@ private data class ToolEntry(
 
 private val toolEntries = listOf(
     ToolEntry(R.string.tool_ir_title, R.string.tool_ir_desc, Icons.Rounded.SettingsRemote, DolphyRoutes.IR, ToolSection.INFRARED),
+    ToolEntry(R.string.usb_ir_title, R.string.usb_ir_subtitle, Icons.Rounded.SettingsRemote, DolphyRoutes.USB_IR, ToolSection.INFRARED),
     ToolEntry(R.string.tool_ble_title, R.string.tool_ble_desc, Icons.Rounded.Bluetooth, DolphyRoutes.BLE, ToolSection.BLUETOOTH),
     ToolEntry(R.string.chat_title, R.string.chat_subtitle, Icons.Rounded.Forum, DolphyRoutes.CHAT, ToolSection.BLUETOOTH),
     ToolEntry(R.string.tool_hid_title, R.string.tool_hid_desc, Icons.Rounded.Keyboard, DolphyRoutes.HID, ToolSection.BLUETOOTH),
+    ToolEntry(R.string.led_title, R.string.led_subtitle, Icons.Rounded.Lightbulb, DolphyRoutes.LED, ToolSection.BLUETOOTH),
+    ToolEntry(R.string.scooter_title, R.string.scooter_subtitle, Icons.Rounded.ElectricScooter, DolphyRoutes.SCOOTER, ToolSection.BLUETOOTH),
     ToolEntry(R.string.tool_nfc_title, R.string.tool_nfc_desc, Icons.Rounded.Nfc, DolphyRoutes.NFC, ToolSection.NFC),
     ToolEntry(R.string.tool_network_title, R.string.tool_network_desc, Icons.Rounded.Lan, DolphyRoutes.NETWORK, ToolSection.NETWORK),
     ToolEntry(R.string.tool_lan_title, R.string.tool_lan_desc, Icons.Rounded.Lan, DolphyRoutes.LAN, ToolSection.NETWORK),

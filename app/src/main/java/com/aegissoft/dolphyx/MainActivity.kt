@@ -67,11 +67,15 @@ import com.aegissoft.dolphyx.ui.screens.HidRemoteScreen
 import com.aegissoft.dolphyx.ui.screens.HomeScreen
 import com.aegissoft.dolphyx.ui.screens.IrRemoteScreen
 import com.aegissoft.dolphyx.ui.screens.LanScannerScreen
+import com.aegissoft.dolphyx.ui.screens.LedScreen
 import com.aegissoft.dolphyx.ui.screens.NetworkQrScreen
 import com.aegissoft.dolphyx.ui.screens.NfcScreen
+import com.aegissoft.dolphyx.ui.screens.PlayerScreen
 import com.aegissoft.dolphyx.ui.screens.PluginsScreen
 import com.aegissoft.dolphyx.ui.screens.PrinterScreen
+import com.aegissoft.dolphyx.ui.screens.ScooterScreen
 import com.aegissoft.dolphyx.ui.screens.SettingsScreen
+import com.aegissoft.dolphyx.ui.screens.UsbIrScreen
 import com.aegissoft.dolphyx.ui.screens.ToolsScreen
 import com.aegissoft.dolphyx.ui.theme.DolphyAccent
 import com.aegissoft.dolphyx.ui.theme.DolphyXTheme
@@ -91,9 +95,13 @@ object DolphyRoutes {
     const val CAMERA = "camera"
     const val CAST = "cast"
     const val CHAT = "chat"
+    const val PLAYER = "player"
+    const val LED = "led"
+    const val SCOOTER = "scooter"
+    const val USB_IR = "usb_ir"
 
     val primary = setOf(HOME, TOOLS, SETTINGS)
-    val detail = setOf(BLE, IR, NFC, NETWORK, PLUGINS, HID, LAN, PRINTER, CAMERA, CAST, CHAT)
+    val detail = setOf(BLE, IR, NFC, NETWORK, PLUGINS, HID, LAN, PRINTER, CAMERA, CAST, CHAT, PLAYER, LED, SCOOTER, USB_IR)
 
     /** Every route the NavHost can resolve; anything else is rejected before navigation. */
     val all = primary + detail
@@ -430,7 +438,27 @@ private fun DolphyXAppShell(
                     PrinterScreen(onBack = back)
                 }
                 composable(DolphyRoutes.CAMERA) {
-                    CameraScreen(onBack = back)
+                    CameraScreen(
+                        onBack = back,
+                        onPlay = { url ->
+                            com.aegissoft.dolphyx.engine.media.RtspUrl.encode(url)?.let { token ->
+                                navController.navigate("${DolphyRoutes.PLAYER}/$token")
+                            }
+                        },
+                    )
+                }
+                composable("${DolphyRoutes.PLAYER}/{token}") { entry ->
+                    val token = entry.arguments?.getString("token").orEmpty()
+                    PlayerScreen(token = token, onBack = back)
+                }
+                composable(DolphyRoutes.LED) {
+                    LedScreen(onBack = back)
+                }
+                composable(DolphyRoutes.SCOOTER) {
+                    ScooterScreen(onBack = back)
+                }
+                composable(DolphyRoutes.USB_IR) {
+                    UsbIrScreen(onBack = back)
                 }
                 composable(DolphyRoutes.CAST) {
                     CastScreen(onBack = back)

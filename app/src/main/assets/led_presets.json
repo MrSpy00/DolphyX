@@ -1,0 +1,69 @@
+{
+  "source": "Community 9-byte ELK/BLEDOM frame table (dave-code-ruiz/elkbledom models.json, MIT). Verified against a physical strip only when the user runs it; packets are best-effort.",
+  "models": [
+    {
+      "id": "elk-btc",
+      "name": "ELK-BTC / BTCW",
+      "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+      "write": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "notify": "0000fff4-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "power_on": [126, 0, 4, 240, 0, 1, 255, 0, 239],
+        "power_off": [126, 0, 4, 0, 0, 0, 255, 0, 239],
+        "color": [126, 0, 5, 3, "r", "g", "b", 10, 239],
+        "white": [126, 0, 5, 2, "w", "c", 0, 0, 239],
+        "brightness": [126, 0, 1, "i", 0, 0, 0, 0, 239],
+        "effect": [126, 0, 3, "v", 3, 255, 255, 0, 239],
+        "query": [126, 0, 1, 250, 0, 0, 0, 0, 239]
+      }
+    },
+    {
+      "id": "elk-bledom",
+      "name": "ELK-BLEDOM",
+      "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+      "write": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "notify": "0000fff4-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "power_on": [126, 0, 4, 240, 0, 1, 255, 0, 239],
+        "power_off": [126, 0, 4, 0, 0, 0, 255, 0, 239],
+        "color": [126, 0, 5, 3, "r", "g", "b", 0, 239],
+        "white": [126, 0, 5, 2, "w", "c", 0, 0, 239],
+        "brightness": [126, 0, 1, "i", 0, 0, 0, 0, 239],
+        "effect": [126, 0, 3, "v", 3, 255, 255, 0, 239],
+        "query": [126, 0, 1, 250, 0, 0, 0, 0, 239]
+      }
+    },
+    {
+      "id": "elk-bleddm",
+      "name": "ELK-BLEDDM (variant)",
+      "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+      "write": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "notify": "0000fff4-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "power_on": [126, 7, 4, 240, 0, 1, 255, 0, 239],
+        "power_off": [126, 7, 4, 0, 0, 0, 255, 0, 239],
+        "color": [126, 7, 5, 3, "r", "g", "b", 10, 239],
+        "white": [126, 7, 5, 2, "w", "c", 0, 0, 239],
+        "brightness": [126, 7, 1, "i", 0, 0, 0, 0, 239],
+        "effect": [126, 7, 3, "v", 3, 255, 255, 0, 239],
+        "query": [126, 7, 3, 250, 0, 0, 0, 0, 239]
+      }
+    },
+    {
+      "id": "ledble",
+      "name": "LEDBLE",
+      "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+      "write": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "notify": "0000fff4-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "power_on": [126, 0, 4, 240, 0, 1, 255, 0, 239],
+        "power_off": [126, 0, 4, 0, 0, 0, 255, 0, 239],
+        "color": [126, 0, 5, 3, "r", "g", "b", 10, 239],
+        "white": [126, 0, 5, 2, "w", "c", 0, 0, 239],
+        "brightness": [126, 0, 1, "i", 0, 0, 0, 0, 239],
+        "effect": [126, 0, 3, "v", 3, 255, 255, 0, 239],
+        "query": [126, 0, 1, 250, 0, 0, 0, 0, 239]
+      }
+    }
+  ]
+}

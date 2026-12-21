@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.engine.network.CameraDiscoveryEngine
 import com.aegissoft.dolphyx.engine.network.DiscoveredCamera
+import com.aegissoft.dolphyx.engine.media.RtspUrl
 import com.aegissoft.dolphyx.ui.components.DolphyEmptyState
 import com.aegissoft.dolphyx.ui.components.DolphyPrimaryPillButton
 import com.aegissoft.dolphyx.ui.components.DolphyScreenHeader
@@ -50,13 +53,26 @@ import com.aegissoft.dolphyx.ui.components.DolphyXCard
 import com.aegissoft.dolphyx.ui.components.DolphyXStatusBadge
 
 @Composable
-fun CameraScreen(onBack: () -> Unit) {
+fun CameraScreen(
+    onBack: () -> Unit,
+    onPlay: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val engine = remember { CameraDiscoveryEngine(context) }
     val cameras by engine.cameras.collectAsState()
     val discovering by engine.isDiscovering.collectAsState()
     val status by engine.status.collectAsState()
     var manualUrl by remember { mutableStateOf("") }
+    val invalidStreamMessage = stringResource(R.string.player_invalid)
+
+    fun play(url: String) {
+        val clean = url.trim()
+        if (RtspUrl.isSupported(clean)) {
+            onPlay(clean)
+        } else {
+            Toast.makeText(context, invalidStreamMessage, Toast.LENGTH_LONG).show()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose { engine.stop() }
@@ -113,7 +129,8 @@ fun CameraScreen(onBack: () -> Unit) {
             items(cameras, key = { "${it.host}:${it.port}" }) { camera ->
                 CameraRow(
                     camera = camera,
-                    onOpen = { rtspUrl -> openRtsp(context, rtspUrl) },
+                    onOpen = { rtspUrl -> play(rtspUrl) },
+                    onExternal = { rtspUrl -> openRtsp(context, rtspUrl) },
                     onCopy = { rtspUrl -> copyUrl(context, rtspUrl) },
                 )
             }
@@ -135,9 +152,10 @@ fun CameraScreen(onBack: () -> Unit) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
-                        onClick = { if (manualUrl.isNotBlank()) openRtsp(context, manualUrl.trim()) },
+                        onClick = { if (manualUrl.isNotBlank()) play(manualUrl) },
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -149,9 +167,25 @@ fun CameraScreen(onBack: () -> Unit) {
                         }
                     }
                     Surface(
+                        onClick = { if (manualUrl.isNotBlank()) openRtsp(context, manualUrl.trim()) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.camera_open_external), color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    Surface(
                         onClick = { if (manualUrl.isNotBlank()) copyUrl(context, manualUrl.trim()) },
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -172,6 +206,7 @@ fun CameraScreen(onBack: () -> Unit) {
 private fun CameraRow(
     camera: DiscoveredCamera,
     onOpen: (String) -> Unit,
+    onExternal: (String) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     Surface(
@@ -213,11 +248,29 @@ private fun CameraRow(
                     onClick = { onOpen(camera.rtspUrl) },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.camera_open),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+                Surface(
+                    onClick = { onExternal(camera.rtspUrl) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.camera_open_external),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     )
                 }
@@ -225,11 +278,14 @@ private fun CameraRow(
                     onClick = { onCopy(camera.rtspUrl) },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.camera_copy),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     )
                 }

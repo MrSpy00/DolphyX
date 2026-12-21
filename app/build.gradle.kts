@@ -1,4 +1,4 @@
-﻿import java.util.Properties
+import java.util.Properties
 
 plugins {
   id("com.android.application")
@@ -123,7 +123,8 @@ kotlin {
     freeCompilerArgs.addAll(
       "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
       "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
-      "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi"
+      "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+      "-opt-in=androidx.media3.common.util.UnstableApi"
     )
   }
 }
@@ -136,6 +137,7 @@ dependencies {
   implementation("androidx.core:core-ktx:1.17.0")
   implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
   implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+  implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
   implementation("androidx.activity:activity-compose:1.12.2")
 
   implementation("androidx.compose.ui:ui")
@@ -153,6 +155,11 @@ dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+  val media3Version = "1.11.1"
+  implementation("androidx.media3:media3-exoplayer:$media3Version")
+  implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
+  implementation("androidx.media3:media3-ui:$media3Version")
 
   testImplementation("junit:junit:4.13.2")
   androidTestImplementation("androidx.test.ext:junit:1.2.1")
