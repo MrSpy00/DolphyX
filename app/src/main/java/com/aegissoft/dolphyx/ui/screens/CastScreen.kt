@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CastScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val engine = remember { DlnaCastEngine() }
     val mediaServer = remember { LocalMediaServer() }
@@ -194,15 +196,15 @@ fun CastScreen(onBack: () -> Unit) {
                             val target = selected
                             val uri = mediaUri
                             when {
-                                target == null -> statusMessage = context.getString(R.string.cast_need_device)
-                                uri == null -> statusMessage = context.getString(R.string.cast_need_media)
+                                target == null -> statusMessage = resources.getString(R.string.cast_need_device)
+                                uri == null -> statusMessage = resources.getString(R.string.cast_need_media)
                                 else -> scope.launch {
                                     casting = true
                                     statusMessage = null
                                     val session = withContext(Dispatchers.IO) { mediaServer.start(context, uri) }
                                     if (session == null) {
                                         casting = false
-                                        statusMessage = context.getString(R.string.cast_failed)
+                                        statusMessage = resources.getString(R.string.cast_failed)
                                         return@launch
                                     }
                                     localUrl = session.url
@@ -210,9 +212,9 @@ fun CastScreen(onBack: () -> Unit) {
                                     val playing = configured && engine.play(target)
                                     casting = playing
                                     statusMessage = if (playing) {
-                                        context.getString(R.string.cast_playing, mediaName.orEmpty())
+                                        resources.getString(R.string.cast_playing, mediaName.orEmpty())
                                     } else {
-                                        context.getString(R.string.cast_failed)
+                                        resources.getString(R.string.cast_failed)
                                     }
                                 }
                             }
@@ -271,7 +273,7 @@ fun CastScreen(onBack: () -> Unit) {
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 clipboard?.setPrimaryClip(ClipData.newPlainText("cast", url))
-                                Toast.makeText(context, context.getString(R.string.cast_copied), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.cast_copied), Toast.LENGTH_SHORT).show()
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,

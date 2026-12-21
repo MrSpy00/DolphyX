@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,7 @@ private const val MAX_PRINT_BYTES = 20 * 1024 * 1024
 @Composable
 fun PrinterScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val engine = remember { PrinterDiscoveryEngine(context) }
     val printers by engine.printers.collectAsState()
@@ -205,37 +207,37 @@ fun PrinterScreen(onBack: () -> Unit) {
                         val printer = selected
                         val uri = documentUri
                         when {
-                            printer == null -> printStatus = context.getString(R.string.printer_need_printer)
-                            uri == null -> printStatus = context.getString(R.string.printer_need_file)
+                            printer == null -> printStatus = resources.getString(R.string.printer_need_printer)
+                            uri == null -> printStatus = resources.getString(R.string.printer_need_file)
                             else -> scope.launch {
                                 printing = true
                                 printStatus = null
                                 val bytes = withContext(Dispatchers.IO) { context.readBytes(uri) }
                                 if (bytes == null) {
                                     printing = false
-                                    printStatus = context.getString(R.string.printer_file_error)
+                                    printStatus = resources.getString(R.string.printer_file_error)
                                     return@launch
                                 }
                                 val result = withContext(Dispatchers.IO) {
                                     IppPrintClient.print(
                                         httpUrl = printer.httpUrl,
                                         printerUri = printer.ippUri,
-                                        jobName = documentName ?: context.getString(R.string.printer_job_default),
-                                        userName = context.getString(R.string.app_name),
+                                        jobName = documentName ?: resources.getString(R.string.printer_job_default),
+                                        userName = resources.getString(R.string.app_name),
                                         documentFormat = documentFormat(documentName),
                                         document = bytes,
                                     )
                                 }
                                 printing = false
                                 printStatus = if (result.success) {
-                                    context.getString(R.string.printer_sent)
+                                    resources.getString(R.string.printer_sent)
                                 } else {
                                     val codeHex = result.statusCode.toString(16).padStart(4, '0')
                                     when (result.statusCode) {
-                                        -1 -> context.getString(R.string.printer_result_unreachable)
-                                        in 0x0400..0x04FF -> context.getString(R.string.printer_result_client_error, codeHex)
-                                        in 0x0500..0x05FF -> context.getString(R.string.printer_result_server_error, codeHex)
-                                        else -> context.getString(R.string.printer_result_unknown, codeHex)
+                                        -1 -> resources.getString(R.string.printer_result_unreachable)
+                                        in 0x0400..0x04FF -> resources.getString(R.string.printer_result_client_error, codeHex)
+                                        in 0x0500..0x05FF -> resources.getString(R.string.printer_result_server_error, codeHex)
+                                        else -> resources.getString(R.string.printer_result_unknown, codeHex)
                                     }
                                 }
                             }
@@ -262,7 +264,7 @@ private fun Context.displayName(uri: Uri): String {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
-    return name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "document"
+    return name ?: uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.printer_default_document)
 }
 
 private fun Context.readBytes(uri: Uri): ByteArray? = runCatching {

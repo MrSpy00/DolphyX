@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -78,6 +80,7 @@ fun NetworkQrScreen(
     var httpsUrl by remember(defaultHttpsUrl) { mutableStateOf(defaultHttpsUrl) }
     var shareText by remember(defaultShareText) { mutableStateOf(defaultShareText) }
     var bindLan by remember { mutableStateOf(false) }
+    val switchLabel = stringResource(R.string.network_bind_switch)
 
     val qrMatrix = remember(serverState.shareUrl) {
         serverState.shareUrl?.let { url -> QrMatrixGenerator.generate(url) }
@@ -301,6 +304,9 @@ fun NetworkQrScreen(
                     Switch(
                         checked = bindLan,
                         onCheckedChange = { bindLan = it },
+                        modifier = Modifier.semantics {
+                            contentDescription = switchLabel
+                        },
                     )
                 }
 
@@ -331,6 +337,15 @@ fun NetworkQrScreen(
                         } else {
                             stringResource(R.string.network_generate_qr)
                         },
+                    )
+                }
+
+                serverState.error?.let { error ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.network_server_error, error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
 

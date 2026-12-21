@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +146,7 @@ fun LanScannerScreen(onBack: () -> Unit) {
                     text = when {
                         vpnActive -> stringResource(R.string.lan_vpn_warning)
                         scanning -> stringResource(R.string.lan_scanning, progress)
-                        scanned -> stringResource(R.string.lan_scan_hint, hosts.size)
+                        scanned -> pluralStringResource(R.plurals.lan_scan_hint, hosts.size, hosts.size)
                         else -> stringResource(R.string.lan_scan_idle_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -276,7 +277,7 @@ private fun LanHostRow(host: LanHost) {
                 )
             }
             Text(
-                text = if (host.latencyMs >= 0) "${host.latencyMs} ms" else "-",
+                text = if (host.latencyMs >= 0) stringResource(R.string.unit_milliseconds, host.latencyMs) else "-",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

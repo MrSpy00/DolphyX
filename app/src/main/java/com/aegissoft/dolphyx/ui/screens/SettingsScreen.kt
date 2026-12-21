@@ -41,7 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -213,6 +215,10 @@ fun SettingsScreen(
 
         item {
             DolphyXCard {
+                // The slider keeps its own value while dragging: applying the
+                // scale on every tick rescaled the whole page and pulled the
+                // thumb out from under the finger.
+                var pendingScale by remember(uiScale) { mutableFloatStateOf(uiScale) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -224,14 +230,15 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "${(uiScale * 100).toInt()}%",
+                        text = "${(pendingScale * 100).toInt()}%",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Slider(
-                    value = uiScale,
-                    onValueChange = { viewModel.setUiScale(it) },
+                    value = pendingScale,
+                    onValueChange = { pendingScale = it },
+                    onValueChangeFinished = { viewModel.setUiScale(pendingScale) },
                     valueRange = 0.85f..1.35f,
                     steps = 9,
                     colors = SliderDefaults.colors(
@@ -613,6 +620,14 @@ private fun SecurityRow(label: String, value: String) {
 /** Two-frame pixel dolphin bob; a small piece of the Aseprite identity in the UI. */
 @Composable
 private fun AnimatedDolphin(reduceMotion: Boolean) {
+    if (reduceMotion) {
+        Image(
+            painter = painterResource(id = R.drawable.px_dolphin),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp),
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "dolphin")
     val offset = transition.animateFloat(
         initialValue = -3f,
@@ -624,10 +639,10 @@ private fun AnimatedDolphin(reduceMotion: Boolean) {
         label = "dolphin-bob",
     )
     Image(
-        painter = painterResource(id = R.drawable.px_logo),
-        contentDescription = stringResource(R.string.nav_home),
+        painter = painterResource(id = R.drawable.px_dolphin),
+        contentDescription = null,
         modifier = Modifier
             .size(96.dp)
-            .offset(y = if (reduceMotion) 0.dp else offset.value.dp),
+            .offset(y = offset.value.dp),
     )
 }

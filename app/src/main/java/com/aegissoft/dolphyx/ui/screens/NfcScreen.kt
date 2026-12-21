@@ -26,6 +26,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +87,27 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     val eraseFailureMessage = stringResource(R.string.nfc_erase_failed)
 
     var tabIndex by remember { mutableIntStateOf(0) }
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    pendingDeleteId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text(stringResource(R.string.nfc_vault_delete_title)) },
+            text = { Text(stringResource(R.string.nfc_vault_delete_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteNfcRecord(id)
+                        pendingDeleteId = null
+                    },
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
     var hceDraft by remember(activeHceText) { mutableStateOf(activeHceText) }
     var tagLabelDraft by remember { mutableStateOf("") }
     var writeKindIndex by remember { mutableIntStateOf(0) }
@@ -493,7 +516,7 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                                         )
                                     }
                                 }
-                                IconButton(onClick = { viewModel.deleteNfcRecord(record.id) }) {
+                                IconButton(onClick = { pendingDeleteId = record.id }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = stringResource(R.string.action_clear),

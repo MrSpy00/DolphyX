@@ -2,6 +2,7 @@ package com.aegissoft.dolphyx.ui.theme
 
 import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ColorScheme
@@ -171,6 +172,7 @@ private fun lightScheme(accent: DolphyAccent) = lightTokens(accent).let { t ->
  * Material You colours keep the Dolphy monochrome canvas and take only the accent
  * roles from the system wallpaper palette.
  */
+@RequiresApi(Build.VERSION_CODES.S)
 private fun dynamicScheme(context: Context, dark: Boolean): ColorScheme {
     val base = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     return if (dark) {

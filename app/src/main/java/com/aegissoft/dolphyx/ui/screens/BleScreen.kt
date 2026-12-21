@@ -364,7 +364,7 @@ private fun BleDeviceRow(
                 )
             }
             DolphyXStatusBadge(
-                label = "TRANSPORT_LE",
+                label = stringResource(R.string.ble_transport_le),
                 active = true,
                 icon = Icons.Rounded.Security,
             )

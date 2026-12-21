@@ -37,6 +37,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -377,7 +380,29 @@ private fun CustomContent(
     val savedSignals by viewModel.customIrSignals.collectAsState()
     val customDefaultName = stringResource(R.string.ir_custom_default_name)
     val context = LocalContext.current
+    val resources = LocalResources.current
     var importMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<CustomIrSignalRecord?>(null) }
+    pendingDelete?.let { record ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.ir_custom_delete)) },
+            text = { Text(stringResource(R.string.ir_delete_confirm, record.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteCustomIrSignal(record.id)
+                        pendingDelete = null
+                    },
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = runCatching {
@@ -387,9 +412,9 @@ private fun CustomContent(
             val label = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "IR"
             val count = viewModel.importCustomIrSignals(parsed, label)
             importMessage = if (count > 0) {
-                context.getString(R.string.ir_import_success, count)
+                resources.getQuantityString(R.plurals.ir_import_success, count, count)
             } else {
-                context.getString(R.string.ir_import_empty)
+                resources.getString(R.string.ir_import_empty)
             }
         }
     }
@@ -596,7 +621,7 @@ private fun CustomContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${record.protocol}  ${record.frequency} Hz",
+                                text = "${record.protocol}  " + stringResource(R.string.unit_hertz, record.frequency),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -610,7 +635,7 @@ private fun CustomContent(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        IconButton(onClick = { viewModel.deleteCustomIrSignal(record.id) }) {
+                        IconButton(onClick = { pendingDelete = record }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = stringResource(R.string.ir_custom_delete),
@@ -659,7 +684,8 @@ private fun FavoriteSignalRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${signal.protocol ?: signal.sigType}  ${signal.frequency ?: 38000} Hz",
+                    text = "${signal.protocol ?: signal.sigType}  " +
+                        stringResource(R.string.unit_hertz, signal.frequency ?: 38000),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

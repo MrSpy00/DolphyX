@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.DolphyX" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">#0B0A09</item>
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <!--
+      Explicit overrides for the in-app theme setting. MainActivity picks one of
+      these before super.onCreate so the cold-start window never flashes the
+      opposite scheme before Compose draws its first frame.
+    -->
+    <style name="Theme.DolphyX.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background_light</item>
+    </style>
+
+    <style name="Theme.DolphyX.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/window_background_dark</item>
     </style>
 </resources>

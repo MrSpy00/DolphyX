@@ -369,12 +369,14 @@ private fun HomeDeviceRow(
                 onClick = if (isConnected) onDisconnect else onConnect,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (isConnected) Icons.Rounded.Stop else Icons.Rounded.Link,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (isConnected) R.string.ble_disconnect else R.string.ble_connect,
+                        ),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(19.dp),
                     )

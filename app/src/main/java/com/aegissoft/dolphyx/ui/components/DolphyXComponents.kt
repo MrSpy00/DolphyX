@@ -3,6 +3,7 @@
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -27,12 +28,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,17 +54,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aegissoft.dolphyx.ui.theme.DolphyMuted
+import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.ui.theme.DolphyNumericFont
 import com.aegissoft.dolphyx.ui.theme.LocalDolphyReduceMotion
 
@@ -111,8 +122,8 @@ fun DolphyScreenHeader(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
-                        contentDescription = null,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
@@ -289,7 +300,7 @@ fun DolphySegmentedPill(
         .padding(5.dp)
         .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
     Row(
-        modifier = rowModifier,
+        modifier = rowModifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { index, label ->
@@ -315,14 +326,15 @@ private fun SegmentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalDolphyReduceMotion.current
     val background by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = tween(240),
+        animationSpec = if (reduceMotion) snap() else tween(240),
         label = "segment-background",
     )
     val labelColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(240),
+        animationSpec = if (reduceMotion) snap() else tween(240),
         label = "segment-label",
     )
     Surface(
@@ -330,7 +342,12 @@ private fun SegmentButton(
         shape = RoundedCornerShape(999.dp),
         color = background,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics {
+                this.selected = selected
+                role = Role.Tab
+            },
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -343,7 +360,7 @@ private fun SegmentButton(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp),
             )
         }
     }
@@ -402,7 +419,12 @@ fun DolphyFloatingDock(
                         shape = RoundedCornerShape(999.dp),
                         color = slotColor,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(if (selected) 1.7f else 1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics {
+                                this.selected = selected
+                                role = Role.Tab
+                            },
                     ) {
                         Row(
                             modifier = Modifier.padding(vertical = 14.dp, horizontal = 4.dp),
@@ -583,6 +605,7 @@ fun DolphySwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = title },
             colors = SwitchDefaults.colors(
                 checkedTrackColor = MaterialTheme.colorScheme.onSurface,
                 checkedThumbColor = MaterialTheme.colorScheme.surface,
@@ -603,13 +626,14 @@ fun DolphyPixelBanner(
     contentDescription: String? = null,
 ) {
     Image(
-        painter = painterResource(id = imageRes),
+        bitmap = ImageBitmap.imageResource(id = imageRes),
         contentDescription = contentDescription,
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .aspectRatio(2.6f),
         contentScale = ContentScale.Crop,
+        filterQuality = FilterQuality.None,
     )
 }
 
@@ -659,7 +683,7 @@ fun DolphyToolRow(
     val reduceMotion = LocalDolphyReduceMotion.current
     val scale by animateFloatAsState(
         targetValue = if (pressed && !reduceMotion) 0.985f else 1f,
-        animationSpec = tween(120),
+        animationSpec = tween(180),
         label = "tool-press",
     )
     Surface(
@@ -693,7 +717,7 @@ fun DolphyToolRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -805,19 +829,6 @@ fun DolphyEmptyState(
     }
 }
 
-/** Kept for call sites that used the old muted helper; now purely monochrome. */
-@Composable
-fun DolphyMutedText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = DolphyMuted,
-        modifier = modifier,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
 /**
  * Compact selector used by the IR browser. A dropdown keeps long category,
  * brand and remote names fully readable instead of clipping horizontal chips.
@@ -844,7 +855,10 @@ fun DolphyFilterDropdown(
                 enabled = enabled,
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics { role = Role.DropdownList },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),

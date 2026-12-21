@@ -136,6 +136,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Apply the stored scheme before the first frame so a light-theme user
+        // never sees the dark cold-start window (and vice versa).
+        val storedTheme = runCatching { SecurePreferences(applicationContext).getThemeMode() }
+            .getOrDefault(SecurePreferences.THEME_SYSTEM)
+        setTheme(
+            when (storedTheme) {
+                SecurePreferences.THEME_LIGHT -> R.style.Theme_DolphyX_Light
+                SecurePreferences.THEME_DARK -> R.style.Theme_DolphyX_Dark
+                else -> R.style.Theme_DolphyX
+            },
+        )
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val widgetExtra = intent?.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)

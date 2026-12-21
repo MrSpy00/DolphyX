@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontFamily
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val status by viewModel.hidController.status.collectAsState()
     val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -149,7 +151,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     Button(
                         onClick = {
                             viewModel.hidController.start()
-                            feedback = context.getString(R.string.hid_registering)
+                            feedback = resources.getString(R.string.hid_registering)
                         },
                         enabled = status.supported && permissionsGranted,
                         modifier = Modifier.weight(1f),
@@ -199,7 +201,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     connected = status.connectedHost == safeName(host),
                     onConnect = {
                         viewModel.hidController.connectTo(host)
-                        feedback = context.getString(R.string.hid_connecting, safeName(host))
+                        feedback = resources.getString(R.string.hid_connecting, safeName(host))
                     },
                     onDisconnect = { viewModel.hidController.disconnect() },
                 )
@@ -226,8 +228,8 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                         scope.launch {
                             val result = viewModel.hidController.sendText(payload)
                             feedback = result.fold(
-                                onSuccess = { context.getString(R.string.hid_sent_count, it) },
-                                onFailure = { it.message ?: context.getString(R.string.hid_send_failed) },
+                                onSuccess = { resources.getQuantityString(R.plurals.hid_sent_count, it, it) },
+                                onFailure = { it.message ?: resources.getString(R.string.hid_send_failed) },
                             )
                         }
                     },

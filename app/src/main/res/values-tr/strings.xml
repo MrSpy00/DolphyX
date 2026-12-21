@@ -20,6 +20,11 @@
     <string name="action_refresh">Yenile</string>
     <string name="action_clear">Temizle</string>
     <string name="action_back">Geri</string>
+    <string name="action_delete">Sil</string>
+    <string name="unit_hertz">%1$d Hz</string>
+    <string name="unit_milliseconds">%1$d ms</string>
+    <string name="ble_transport_le">LE aktarım</string>
+    <string name="printer_default_document">belge</string>
     <string name="action_copy">Kopyala</string>
     <string name="action_close">Kapat</string>
     <string name="action_cancel">İptal</string>
@@ -27,7 +32,7 @@
     <string name="action_grant_permission">İzin Ver</string>
     <string name="action_open_settings">Ayarları Aç</string>
     <string name="status_ready">Hazır</string>
-    <string name="status_scanning">Taranıyor...</string>
+    <string name="status_scanning">Taranıyor&#8230;</string>
     <string name="status_idle">Beklemede</string>
     <string name="status_active">Aktif</string>
     <string name="status_unavailable">Kullanılamıyor</string>
@@ -62,6 +67,8 @@
     <string name="ble_stop_scan">Taramayı Durdur</string>
     <string name="ble_connect_gatt">GATT İncele</string>
     <string name="ble_disconnect_gatt">Bağlantıyı Kes</string>
+    <string name="ble_connect">Bağlan</string>
+    <string name="ble_disconnect">Bağlantıyı kes</string>
     <string name="ble_rssi_label">RSSI: %1$d dBm</string>
     <string name="ble_vendor_unknown">Bilinmeyen Üretici</string>
     <string name="ble_services_title">GATT Servisleri</string>
@@ -93,8 +100,9 @@
 
     <!-- IR Ekranı -->
     <string name="ir_title">IR Kumandalar</string>
-    <string name="ir_search_hint">Marka veya model ara...</string>
+    <string name="ir_search_hint">Marka veya model ara&#8230;</string>
     <string name="ir_transmitter_status">IR Verici</string>
+    <string name="ir_transmitter_missing">IR verici yok</string>
     <string name="ir_categories_all">Tüm Kategoriler</string>
     <string name="ir_signals_title">Sinyaller (%1$d)</string>
     <string name="ir_transmit">Gönder</string>
@@ -155,6 +163,8 @@
     <string name="network_probe_closed">KAPALI (%1$s)</string>
     <string name="network_bind_lan">LAN Bağla (%1$s)</string>
     <string name="network_loopback_only">Yalnızca Yerel Döngü (%1$s)</string>
+    <string name="network_bind_switch">Yerel ağda paylaş</string>
+    <string name="network_server_error">Sunucu başlatılamadı: %1$s</string>
     <string name="network_share_url">URL: %1$s</string>
     <string name="network_bearer_hits">Bearer: %1$s | İstek: %2$d</string>
     <string name="network_default_share_text">DolphyX Tanı Yükü</string>
@@ -163,7 +173,7 @@
     <string name="nfc_vault_title">AES-256-GCM NFC Kasası (%1$d)</string>
     <string name="plugins_meta_format">%1$s · %2$s</string>
     <string name="plugins_json_label">.dolphyxplugin JSON</string>
-    <string name="plugins_sha_prefix">SHA-256: %1$s...</string>
+    <string name="plugins_sha_prefix">SHA-256: %1$s&#8230;</string>
     <string name="ir_transmit_failed">IR gönderimi başarısız</string>
     <string name="settings_dark_theme">Karanlık Tema</string>
     <string name="settings_runtime_defaults">Çalışma Zamanı Varsayılanları</string>
@@ -281,6 +291,7 @@
     <string name="ir_custom_default_name">Özel sinyal</string>
     <string name="ir_custom_save">Sinyali kaydet</string>
     <string name="ir_custom_delete">Sinyali sil</string>
+    <string name="ir_delete_confirm">&quot;%1$s&quot; silinsin mi? Bu işlem geri alınamaz.</string>
     <string name="ir_custom_saved_title">Kayıtlı sinyaller</string>
     <string name="ir_custom_saved_empty">Kayıtlı sinyaller burada görünür.</string>
     <string name="ir_custom_error_frequency">Frekans 20.000 ile 60.000 Hz arasında olmalıdır.</string>
@@ -305,13 +316,15 @@
     <string name="nfc_tab_emulate">Emüle</string>
     <string name="nfc_tab_vault">Kasa</string>
     <string name="nfc_no_tag_hint">Telefonun arkasına bir NFC etiketi dokundurun.</string>
-    <string name="nfc_tag_details">%1$d bayt - %2$s</string>
+    <string name="nfc_tag_details">Bayt: %1$d - %2$s</string>
     <string name="nfc_writable">Yazılabilir</string>
     <string name="nfc_read_only">Salt okunur</string>
     <string name="nfc_vault_label_hint">Kasa etiketi</string>
     <string name="nfc_vault_save">Kasaya kaydet</string>
     <string name="nfc_vault_empty">Kasa boş</string>
     <string name="nfc_vault_empty_hint">Oku sekmesinden taranan bir etiketi kaydedin.</string>
+    <string name="nfc_vault_delete_title">Kasa kaydını sil</string>
+    <string name="nfc_vault_delete_confirm">Bu NFC kasa kaydı şifreli depodan kaldırılacak.</string>
     <string name="nfc_write_title">NDEF Yaz</string>
     <string name="nfc_write_hint">Önce bir etiket dokundurun, ardından yükü seçip aynı etikete yazın.</string>
     <string name="nfc_write_kind_text">Metin</string>
@@ -344,16 +357,19 @@
     <string name="hid_registered">Kayıtlı</string>
     <string name="hid_not_registered">Kayıtlı değil</string>
     <string name="hid_hint">Kaydedin, ardından PC Bluetooth ayarlarından bu telefonu eşleştirin.</string>
-    <string name="hid_registering">HID uygulaması kaydediliyor...</string>
+    <string name="hid_registering">HID uygulaması kaydediliyor&#8230;</string>
     <string name="hid_register">HID Kaydet</string>
     <string name="hid_refresh">Yenile</string>
     <string name="hid_hosts">Eşleşmiş bilgisayarlar</string>
     <string name="hid_hosts_hint">Yalnızca bu telefonla eşleşmiş cihazlar</string>
     <string name="hid_no_hosts">Eşleşmiş bilgisayar yok. Önce PC\'den bu telefonu eşleştirin.</string>
-    <string name="hid_connecting">%1$s cihazına bağlanılıyor...</string>
+    <string name="hid_connecting">%1$s cihazına bağlanılıyor&#8230;</string>
     <string name="hid_keyboard">Klavye</string>
     <string name="hid_text_hint">Yazılacak metin</string>
-    <string name="hid_sent_count">%1$d karakter gönderildi</string>
+    <plurals name="hid_sent_count">
+        <item quantity="one">%1$d karakter gönderildi</item>
+        <item quantity="other">%1$d karakter gönderildi</item>
+    </plurals>
     <string name="hid_send_failed">Gönderim başarısız. HID bağlantısını kontrol edin.</string>
     <string name="hid_status_unavailable">HID Aygıt profili kullanılamıyor</string>
     <string name="hid_status_bt_disabled">Bluetooth kapalı</string>
@@ -391,7 +407,10 @@
     <string name="lan_vpn_warning">VPN açık. Gerçek LAN için VPN kapatılmalı.</string>
     <string name="lan_scan_idle_hint">Cihazları ve açık portları bulmak için taramayı başlatın.</string>
     <string name="lan_scanning">Taranıyor %1$d/254</string>
-    <string name="lan_scan_hint">%1$d cihaz bulundu. Yaygın TCP portları sorgulandı.</string>
+    <plurals name="lan_scan_hint">
+        <item quantity="one">%1$d cihaz bulundu. Yaygın TCP portları sorgulandı.</item>
+        <item quantity="other">%1$d cihaz bulundu. Yaygın TCP portları sorgulandı.</item>
+    </plurals>
     <string name="lan_no_hosts">Cihaz bulunamadı</string>
     <string name="lan_no_hosts_hint">Wi-Fi bağlantısını kontrol edip tekrar deneyin.</string>
     <string name="lan_dns_title">DNS ve TLS</string>
@@ -461,7 +480,10 @@
     <string name="ir_remote_select">Kumanda</string>
     <string name="ir_categories_title">Kategoriler</string>
     <string name="ir_import">.ir dosyası içe aktar</string>
-    <string name="ir_import_success">%1$d sinyal içe aktarıldı</string>
+    <plurals name="ir_import_success">
+        <item quantity="one">%1$d sinyal içe aktarıldı</item>
+        <item quantity="other">%1$d sinyal içe aktarıldı</item>
+    </plurals>
     <string name="ir_import_empty">Bu dosyada geçerli sinyal bulunamadı.</string>
     <string name="camera_title">Ağ Kameraları</string>
     <string name="camera_subtitle">mDNS RTSP/ONVIF keşfi</string>
