@@ -1,7 +1,7 @@
 # DolphyX — Project Overview
 
 > **Project:** DolphyX — monochrome hardware & RF diagnostic suite for Android
-> **Package:** `com.aegissoft.dolphyx` · **Version:** 2.3.0 (`versionCode 6`)
+> **Package:** `com.aegissoft.dolphyx` · **Version:** 2.4.0 (`versionCode 7`)
 > **Organization:** aegisSoft · **Lead developer:** mrSpy · **License:** GPL-3.0
 > **Upstream:** [unvoiddd/Dolphy-App](https://github.com/unvoiddd/Dolphy-App)
 
@@ -15,7 +15,7 @@ No root, no cloud account, no analytics.
 
 ```text
 app/src/main/java/com/aegissoft/dolphyx/
-├── MainActivity.kt                  # Edge-to-edge shell, fixed-slot capsule dock, 14 routes
+├── MainActivity.kt                  # Edge-to-edge shell, fixed-slot capsule dock, 18 routes
 ├── core/
 │   ├── config/                      # BuildConfig-backed central configuration
 │   ├── security/                    # Keystore AES-256-GCM, encrypted preferences
@@ -27,13 +27,16 @@ app/src/main/java/com/aegissoft/dolphyx/
 │   ├── nfc/                         # Reader, NDEF writer, Type-4 HCE
 │   ├── hid/                         # Bluetooth HID keyboard/media/trackpad
 │   ├── cast/                        # DLNA SSDP/AVTransport + local media server
+│   ├── media/                       # RTSP URL validation + player token
+│   ├── led/                         # ELK-BLEDOM preset frames
+│   ├── usb/                         # USB IR Toy detection + IROIO receive
 │   ├── network/                     # LAN, DNS/TLS, mDNS, IPP, RTSP, QR
 │   └── plugin/                      # Manifest verification, allowlist
 └── ui/
     ├── theme/                       # Monochrome tokens, accents, dynamic colour, fonts, scale
     ├── components/                  # Cards, headers, segments, dock, dropdowns, rows
     ├── widget/                      # Home-screen shortcut widget
-    └── screens/                     # 14 screens
+    └── screens/                     # 18 screens
 ```
 
 ## Modules
@@ -41,7 +44,7 @@ app/src/main/java/com/aegissoft/dolphyx/
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | BLE scan + bonded devices + GATT | Complete | Bonded-first, `TRANSPORT_LE`, RSSI, OUI |
-| Dolphy Chat | Complete | GATT server/client, ECDH + AES-256-GCM, 200-message history |
+| Dolphy Chat | Complete | GATT server/client, ECDH + AES-256-GCM (v2 counter/AAD), selectable plaintext fallback, 200-message history |
 | IR database | Complete | 2,460 remotes / 58,766 signals, 45 categories |
 | IR favorites / universal / custom | Complete | 8 protocols + raw, local persistence |
 | `.ir` import | Complete | Flipper parsed + raw signals |
@@ -49,7 +52,10 @@ app/src/main/java/com/aegissoft/dolphyx/
 | Bluetooth HID | Complete | Paired host only |
 | LAN / DNS / TLS | Complete | `/24` TCP scan, certificate view |
 | IPP printing | Complete | mDNS `rp` path + binary Print-Job |
-| Camera discovery | Complete | RTSP/ONVIF mDNS; external player hand-off |
+| Camera discovery | Complete | RTSP/ONVIF mDNS; in-app Media3 RTSP player or external hand-off |
+| LED strip | Experimental | ELK-BLEDOM family, preset + raw hex frames, hardware-unvalidated |
+| Scooter telemetry | Experimental | Read-only standard GATT readings + raw notification hex |
+| USB IR dongle | Partial | USB IR Toy detect, IRIO handshake, receive; no TX until framing is verified |
 | DLNA cast | Complete | SSDP + AVTransport, Range-capable media server |
 | QR sharing | Complete | Loopback-first, 128-bit token |
 | Plugin verification | Complete | Canonical SHA-256 + allowlist; no execution |
@@ -75,6 +81,7 @@ See [TESTING.md](TESTING.md) for verification details.
 
 | Version | Date | Summary |
 | :--- | :--- | :--- |
+| 2.4.0 (`versionCode 7`) | 2026-12-21 | Critical runtime/network fixes (HID API 26 crash, LAN cleartext guard, authenticated media server, XXE-safe DLNA, IPP 1.1, permission flow), hardened chat v2, IR/NFC/data fixes, accessibility + localisation polish, in-app RTSP player, LED strip, scooter telemetry, USB IR dongle, R8 release build, 95 unit tests |
 | 2.3.0 (`versionCode 6`) | 2026-12-10 | Chat link encryption (ECDH P-256 + HKDF + AES-256-GCM, fingerprint UI, plaintext fallback), API 33- callback compatibility, Android 17 verification |
 | 2.2.1 (`versionCode 5`) | 2026-11-25 | Dock navigation fix, no rectangular ripple edges, real interface identity under VPN, plugin meta strings, 540-key parity |
 | 2.2.0 (`versionCode 4`) | 2026-11-25 | Adaptive layout pass, light/dark/system themes, six accents + Material You, Aseprite logo, honest state reporting |

@@ -58,10 +58,13 @@ Spacing: 20dp screen edge, 10–12dp between cards, 18dp card padding, 24dp betw
 8. All UI strings live in `values/` and `values-tr/`.
 9. Motion: 180–300ms with `FastOutSlowInEasing`. Tab switches scale + fade, detail pushes slide, pops reverse. Reduce motion disables all of it.
 10. Pixel images use `FilterQuality.None`.
+11. Icon-only controls carry a localized `contentDescription`; direction-sensitive icons use `Icons.AutoMirrored.*`.
+12. Selection is announced: dock slots and segmented controls expose `selected` + `Role.Tab`, dropdowns `Role.DropdownList`, switches are named by their row title.
+13. New experimental screens (LED strip, scooter telemetry, USB IR dongle) start with a visible "Experimental / read-only / partial" notice and never show a fake success state.
 
 ## Implementation status
 
 Monochrome tokens, light/dark/system themes, six accents + Material You, edge-to-edge system
 bars, pixel font toggle, UI scale, reduced motion, 28dp cards, white pills, fixed-slot capsule
 dock, animated segments and dropdowns, Functions Containers/Tiles + Standard/Compact, and
-Aseprite pixel assets are implemented across all 14 screens.
+Aseprite pixel assets are implemented across all 18 screens.

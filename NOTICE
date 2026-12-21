@@ -16,6 +16,14 @@ Modifications:
   - Hardened storage, exported components, permissions, and local networking.
   - Added unit tests and documentation.
 
+Third-party data:
+  - app/src/main/assets/led_presets.json derives its ELK-BLEDOM frame table
+    from dave-code-ruiz/elkbledom (custom_components/elkbledom/models.json),
+    licensed under the MIT License. The packets are best-effort and have not
+    been validated against physical strips by this project.
+  - The in-app RTSP player uses AndroidX Media3 (ExoPlayer, media3-ui),
+    licensed under the Apache License 2.0.
+
 The full license text is in LICENSE (GNU GPL v3.0). This notice is provided
 to satisfy the "prominent notices stating that you modified it" requirement
 of GPL-3.0 section 5(a).

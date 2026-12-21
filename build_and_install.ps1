@@ -35,21 +35,25 @@ if ($env:ANDROID_SERIAL) {
 
 Push-Location $ProjectRoot
 try {
-    Write-Host "[1/4] Running unit tests (testDebugUnitTest)..." -ForegroundColor Cyan
+    Write-Host "[1/5] Running unit tests (testDebugUnitTest)..." -ForegroundColor Cyan
     & "$ProjectRoot\gradlew.bat" testDebugUnitTest --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "Unit tests failed with exit code $LASTEXITCODE" }
 
-    Write-Host "[2/4] Building release APK (assembleRelease)..." -ForegroundColor Cyan
+    Write-Host "[2/5] Running Android Lint (lintDebug)..." -ForegroundColor Cyan
+    & "$ProjectRoot\gradlew.bat" lintDebug --no-daemon
+    if ($LASTEXITCODE -ne 0) { throw "Lint failed with exit code $LASTEXITCODE" }
+
+    Write-Host "[3/5] Building release APK (assembleRelease)..." -ForegroundColor Cyan
     & "$ProjectRoot\gradlew.bat" assembleRelease --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "assembleRelease failed with exit code $LASTEXITCODE" }
 
     if (-not (Test-Path $ApkPath)) { throw "Release APK not found at $ApkPath" }
 
-    Write-Host "[3/4] Verifying APK v2/v3 signature via apksigner..." -ForegroundColor Cyan
+    Write-Host "[4/5] Verifying APK v2/v3 signature via apksigner..." -ForegroundColor Cyan
     & $ApkSigner verify --verbose --print-certs $ApkPath
     if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed with exit code $LASTEXITCODE" }
 
-    Write-Host "[4/4] Installing release APK on connected device..." -ForegroundColor Cyan
+    Write-Host "[5/5] Installing release APK on connected device..." -ForegroundColor Cyan
     & $Adb @AdbDeviceArgs install -r $ApkPath
     if ($LASTEXITCODE -ne 0) { throw "adb install failed with exit code $LASTEXITCODE" }
 

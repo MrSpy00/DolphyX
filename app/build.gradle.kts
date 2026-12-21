@@ -34,8 +34,8 @@ android {
     applicationId = "com.aegissoft.dolphyx"
     minSdk = 26
     targetSdk = 36
-    versionCode = 6
-    versionName = "2.3.0"
+    versionCode = 7
+    versionName = "2.4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables {
@@ -85,8 +85,8 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
-      isShrinkResources = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       isDebuggable = false
       signingConfigs.findByName("release")?.let { signingConfig = it }
       proguardFiles(

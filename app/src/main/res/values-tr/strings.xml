@@ -6,8 +6,6 @@
     <string name="hce_aid_group_description">NDEF Tip 4 Etiket Tanı AID</string>
 
     <!-- Navigasyon -->
-    <string name="nav_dashboard">Panel</string>
-    <string name="nav_ble">BLE</string>
     <string name="nav_nfc">NFC</string>
     <string name="nav_ir">IR</string>
     <string name="nav_network">Ağ</string>
@@ -132,36 +130,20 @@
     <string name="usb_ir_connected">Bağlandı</string>
     <string name="usb_ir_received">Alınan kareler</string>
     <string name="usb_ir_waiting">Gelen örnekler bekleniyor&#8230;</string>
-    <string name="action_copy">Kopyala</string>
-    <string name="action_close">Kapat</string>
     <string name="action_cancel">İptal</string>
     <string name="action_confirm">Onayla</string>
     <string name="action_grant_permission">İzin Ver</string>
-    <string name="action_open_settings">Ayarları Aç</string>
-    <string name="status_ready">Hazır</string>
     <string name="status_scanning">Taranıyor&#8230;</string>
     <string name="status_idle">Beklemede</string>
     <string name="status_active">Aktif</string>
     <string name="status_unavailable">Kullanılamıyor</string>
-    <string name="status_error">Hata</string>
     <string name="status_supported">Destekleniyor</string>
-    <string name="status_unsupported">Desteklenmiyor</string>
 
     <!-- Panel Ekranı -->
-    <string name="dashboard_title">Donanım Kontrol Merkezi</string>
-    <string name="dashboard_device_model">Cihaz Modeli</string>
-    <string name="dashboard_android_version">Android SDK</string>
     <string name="dashboard_battery_opt">Pil muafiyeti</string>
     <string name="dashboard_battery_exempt">Pil muaf</string>
-    <string name="dashboard_battery_restricted">Kısıtlı (PowerGenie riski)</string>
-    <string name="dashboard_request_battery_exempt">Muafiyet İste</string>
-    <string name="dashboard_service_status">Donanım Servisi</string>
     <string name="dashboard_start_service">Başlat</string>
     <string name="dashboard_stop_service">Durdur</string>
-    <string name="dashboard_quick_modules">Tanı Modülleri</string>
-    <string name="dashboard_irdb_count">IRDB Kumandalar</string>
-    <string name="dashboard_oui_count">OUI Üreticiler</string>
-    <string name="dashboard_plugins_count">Doğrulanmış Eklentiler</string>
 
     <!-- BLE Ekranı -->
     <string name="ble_title">BLE ve GATT Denetleyici</string>
@@ -169,7 +151,6 @@
     <string name="ble_filter_all">Tümü</string>
     <string name="ble_filter_bonded">Eşleşmiş</string>
     <string name="ble_filter_live">Yakındaki</string>
-    <string name="ble_discovered_devices">Bulunan BLE Cihazları</string>
     <string name="ble_start_scan">BLE Taramayı Başlat</string>
     <string name="ble_stop_scan">Taramayı Durdur</string>
     <string name="ble_connect_gatt">GATT İncele</string>
@@ -186,16 +167,13 @@
     <!-- NFC Ekranı -->
     <string name="nfc_title">NFC Araçları</string>
     <string name="nfc_subtitle">Etiket oku, yaz ve emüle et</string>
-    <string name="nfc_hardware_status">NFC Donanımı</string>
     <string name="nfc_hardware_available">Donanım var</string>
     <string name="nfc_hardware_missing">NFC donanımı yok</string>
     <string name="nfc_adapter_on">NFC açık</string>
     <string name="nfc_adapter_off">NFC kapalı</string>
     <string name="nfc_hce_locked">HCE kilit ister</string>
-    <string name="nfc_hce_status">HCE Emülasyonu (Kilit Açma Zorunlu)</string>
     <string name="nfc_last_tag">Son Algılanan Etiket</string>
     <string name="nfc_uid_label">UID</string>
-    <string name="nfc_tech_label">Teknolojiler</string>
     <string name="nfc_ndef_label">NDEF Yükü</string>
     <string name="nfc_ndef_write_title">HCE Tanı NDEF Yükü</string>
     <string name="nfc_ndef_hint">Tanı metni veya HTTPS URL girin</string>
@@ -209,12 +187,9 @@
     <string name="ir_title">IR Kumandalar</string>
     <string name="ir_search_hint">Marka veya model ara&#8230;</string>
     <string name="ir_transmitter_status">IR Verici</string>
-    <string name="ir_transmitter_missing">IR verici yok</string>
     <string name="ir_categories_all">Tüm Kategoriler</string>
     <string name="ir_signals_title">Sinyaller (%1$d)</string>
     <string name="ir_transmit">Gönder</string>
-    <string name="ir_transmitted">%1$s gönderildi</string>
-    <string name="ir_no_hardware">Bu cihazda IR verici algılanmadı.</string>
     <string name="ir_empty_results">IRDB içinde eşleşen kumanda bulunamadı.</string>
 
     <!-- Ağ ve QR Ekranı -->
@@ -222,12 +197,10 @@
     <string name="network_subtitle">Ağ bilgisi, port taraması ve QR paylaşımı</string>
     <string name="network_wifi_info">Wi-Fi Arayüzü</string>
     <string name="network_ip_address">Yerel IP</string>
-    <string name="network_gateway">Ağ Geçidi</string>
     <string name="network_subnet_scan">Yerel Alt Ağ Taraması</string>
     <string name="network_qr_generator">Tanı QR Yükü</string>
     <string name="network_qr_hint">QR için metin veya HTTPS URL girin</string>
     <string name="network_generate_qr">QR Oluştur</string>
-    <string name="network_local_only_note">Düz HTTP kapalı; yalnızca yerel QR sunucusuna izin verilir.</string>
 
     <!-- Eklentiler Ekranı -->
     <string name="plugins_title">Eklentiler</string>
@@ -241,13 +214,7 @@
     <!-- Ayarlar Ekranı -->
     <string name="settings_title">Ayarlar</string>
     <string name="settings_language">Dil</string>
-    <string name="settings_language_system">Sistem Varsayılanı</string>
-    <string name="settings_language_en">İngilizce</string>
-    <string name="settings_language_tr">Türkçe</string>
-    <string name="settings_security_posture">Güvenlik Duruşu</string>
     <string name="settings_cleartext_blocked">Küresel Cleartext HTTP: Engelli</string>
-    <string name="settings_backup_disabled">AllowBackup: Kapalı</string>
-    <string name="settings_hce_unlock">HCE Kilit Açma Zorunluluğu: Etkin</string>
     <string name="settings_about">DolphyX Hakkında</string>
     <string name="settings_version">Sürüm %1$s (%2$d)</string>
 
@@ -257,9 +224,6 @@
     <string name="service_notification_text">BLE/NFC/IR tanı oturumu sürdürülüyor.</string>
 
     <!-- İletişim Kutuları ve İstemler -->
-    <string name="dialog_permission_title">İzin Gerekli</string>
-    <string name="dialog_permission_body">DolphyX bu donanım iznine yalnızca yerel tanılama amacıyla ihtiyaç duyar.</string>
-    <string name="dialog_confirm_title">İşlemi Onayla</string>
 
     <!-- Genişletilmiş Küreselleştirme Anahtarları -->
     <string name="network_host_label">Sunucu</string>
@@ -282,15 +246,6 @@
     <string name="plugins_json_label">.dolphyxplugin JSON</string>
     <string name="plugins_sha_prefix">SHA-256: %1$s&#8230;</string>
     <string name="ir_transmit_failed">IR gönderimi başarısız</string>
-    <string name="settings_dark_theme">Karanlık Tema</string>
-    <string name="settings_runtime_defaults">Çalışma Zamanı Varsayılanları</string>
-    <string name="settings_probe_host">Varsayılan Probe Sunucusu</string>
-    <string name="settings_probe_port">Varsayılan Probe Portu</string>
-    <string name="settings_https_url">Varsayılan HTTPS URL</string>
-    <string name="settings_hce_default_text">Varsayılan HCE NDEF Metni</string>
-    <string name="settings_save_defaults">Varsayılanları Kaydet</string>
-    <string name="settings_defaults_saved">Varsayılanlar kaydedildi</string>
-    <string name="settings_about_line">%1$s • %2$s • %3$s</string>
     <!-- DolphyX 2.0 gezinme, ana ekran, araçlar, görünüm -->
     <string name="nav_home">Bluetooth</string>
     <string name="nav_tools">İşlevler</string>
@@ -298,32 +253,17 @@
     <string name="home_filter_overview">Genel</string>
     <string name="home_filter_bonded">Eşleşen</string>
     <string name="home_filter_nearby">Yakın</string>
-    <string name="home_lcd_title">DOLPHYX BAĞLANTI</string>
     <string name="home_lcd_devices">Cihaz</string>
     <string name="home_lcd_rssi">En iyi RSSI</string>
     <string name="home_lcd_idle_hint">Radarı doldurmak için tarama başlatın.</string>
-    <string name="home_metric_remotes">Kumanda</string>
-    <string name="home_metric_signals">IR sinyali</string>
     <string name="home_quick_actions">Hızlı işlemler</string>
-    <string name="home_quick_actions_hint">Doğrudan bir modüle geçin</string>
-    <string name="home_hardware_status">Donanım servisi</string>
     <string name="home_devices_hint">Canlı BLE yayınları</string>
     <string name="home_devices_empty_hint">İzin verin ve taramayı başlatın.</string>
-    <string name="home_dpad_prev">Önceki filtre</string>
-    <string name="home_dpad_next">Sonraki filtre</string>
 
     <string name="tools_title">İşlevler</string>
     <string name="tools_subtitle">Tüm DolphyX modülleri tek katalogda</string>
     <string name="tools_search_hint">İşlev ara</string>
     <string name="tools_empty">Bu filtreye uyan işlev yok.</string>
-    <string name="tools_about_title">Donanımınız için tasarlandı</string>
-    <string name="tools_about_desc">Her işlev gerçek bir radyo, sensör veya yerel servisi okur ya da sürer. Sahte metrik yoktur.</string>
-    <string name="tools_category_all">Tümü</string>
-    <string name="tools_category_ir">IR</string>
-    <string name="tools_category_ble">Bluetooth</string>
-    <string name="tools_category_nfc">NFC</string>
-    <string name="tools_category_network">Ağ</string>
-    <string name="tools_category_system">Sistem</string>
     <string name="tool_ir_title">IR Kumandalar</string>
     <string name="tool_ir_desc">Yerel IR veritabanı, tuş gönderimi ve favoriler</string>
     <string name="tool_nfc_title">NFC Araçları</string>
@@ -334,22 +274,7 @@
     <string name="tool_ble_desc">Eşleşen cihazlar, GATT keşfi, RSSI</string>
     <string name="tool_plugins_title">Eklentiler</string>
     <string name="tool_plugins_desc">Kum havuzlu .dolphyxplugin paketlerini doğrula</string>
-    <string name="tool_appearance_title">Görünüm</string>
-    <string name="tool_appearance_desc">Vurgu, tema modu, yazı ölçeği, hareket</string>
 
-    <string name="appearance_title">Görünüm</string>
-    <string name="appearance_subtitle">Orijinal Dolphy donanım görünümüne sadık kalın</string>
-    <string name="appearance_preview_title">CANLI ÖNİZLEME</string>
-    <string name="appearance_preview_status">Tema anında uygulanır</string>
-    <string name="appearance_preview_accent">Vurgu</string>
-    <string name="appearance_preview_scale">Ölçek</string>
-    <string name="appearance_preview_footer">Flipper LCD önizlemesi</string>
-    <string name="appearance_theme_mode">Tema modu</string>
-    <string name="appearance_theme_system">Sistem</string>
-    <string name="appearance_theme_dark">Koyu</string>
-    <string name="appearance_theme_light">Açık</string>
-    <string name="appearance_accent">Vurgu rengi</string>
-    <string name="appearance_accent_hint">Altı orijinal palet ve Android dinamik renk</string>
     <string name="accent_orange">Dolphy</string>
     <string name="accent_rainbow">Gökkuşağı</string>
     <string name="accent_red">Kırmızı</string>
@@ -363,13 +288,6 @@
     <string name="security_cleartext">Düz HTTP</string>
     <string name="security_backup">AllowBackup</string>
     <string name="security_hce_unlock">HCE kilit açma</string>
-    <string name="appearance_text_scale">Yazı ölçeği</string>
-    <string name="appearance_text_scale_hint">Her ekrana anında uygulanır</string>
-    <string name="appearance_text_scale_value">%1$d%%</string>
-    <string name="appearance_reduce_motion">Hareketi azalt</string>
-    <string name="appearance_reduce_motion_hint">LCD taramasını ve radar animasyonunu kapatır</string>
-    <string name="appearance_reset">Görünümü sıfırla</string>
-    <string name="settings_appearance_summary">Tema: %1$s - Vurgu: %2$s</string>
 
     <!-- IR sekmeleri, evrensel, favoriler, özel oluşturucu -->
     <string name="ir_tab_browse">Gözat</string>
@@ -422,7 +340,6 @@
     <string name="nfc_tab_write">Yaz</string>
     <string name="nfc_tab_emulate">Emüle</string>
     <string name="nfc_tab_vault">Kasa</string>
-    <string name="nfc_no_tag_hint">Telefonun arkasına bir NFC etiketi dokundurun.</string>
     <string name="nfc_tag_details">Bayt: %1$d - %2$s</string>
     <string name="nfc_writable">Yazılabilir</string>
     <string name="nfc_read_only">Salt okunur</string>
@@ -561,7 +478,6 @@
     <string name="settings_flipper_font">Flipper Yazı Tipi</string>
     <string name="settings_flipper_font_hint">Başlıklarda piksel görüntüleme yazı tipini kullanır</string>
     <string name="settings_interface_scale">Arayüz ölçeği</string>
-    <string name="settings_cyclic_animation">Döngüsel Animasyon</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_system">Sistem</string>
     <string name="settings_theme_dark">Koyu</string>

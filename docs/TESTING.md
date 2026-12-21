@@ -6,7 +6,9 @@
 .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-**Result:** 42/42 passing, 0 failures, 0 skipped.
+**Result (2.4.0):** 95/95 passing, 0 failures, 0 skipped.
+
+**Lint:** `lintDebug` 0 errors, 46 warnings (dependency updates, documented cleartext base config, battery-optimisation info).
 
 **Device verification (10 Dec 2026, v2.3.0):** 14 routes opened on Honor Magic `PTP-N49`
 (Android 17 / API 37) at 100% and 130% system font scale, in Turkish and English, dark and
@@ -25,16 +27,21 @@ Interaction checks run on the same build:
 
 | Suite | Tests | Coverage |
 | :--- | :---: | :--- |
-| `IrProtocolEncoderTest` | 8 | NEC, NECext, NEC42, Samsung32, SIRC, RC5, RC6, raw |
+| `IrProtocolEncoderTest` | 12 | NEC, NECext, NEC42, Samsung32, SIRC, RC5, RC6, raw, repeats, RC5 toggle, 16-bit address, carrier range |
 | `SecurityAndPluginTest` | 5 | SHA-256, permission allowlist, keystore |
 | `NetworkAndNfcTest` | 4 | LAN/QR/NDEF |
 | `HidKeyMapperTest` | 4 | HID report mapping |
 | `CustomIrSignalTest` | 2 | Custom IR record validation |
-| `IrFileImporterTest` | 2 | `.ir` parsed/raw and incomplete blocks |
+| `IrFileImporterTest` | 4 | `.ir` parsed/raw, multi-line raw, 0x bytes |
 | `ChatFramingTest` | 3 | Chunking, UTF-8 reassembly, partial frame |
-| `ChatCryptoTest` | 7 | ECDH agreement, fingerprint parity, AES-GCM round trip, tamper rejection, frame reassembly |
+| `ChatCryptoTest` | 14 | ECDH agreement, P-256 point validation, v2 counter/AAD, replay rejection, legacy fallback, capability frame |
 | `CastEngineTest` | 4 | Range parsing, SSDP LOCATION, AVTransport URL |
-| `IppPrintClientTest` | 3 | IPP header, status code, URI |
+| `IppPrintClientTest` | 3 | IPP 1.1 header, status code, URI path sanitisation |
+| `NetworkHardeningTest` | 14 | Private/LAN classification, SSDP LOCATION filter, XXE rejection, XML escaping, range parsing, constant-time token compare |
+| `RtspUrlTest` | 7 | RTSP/RTSPS validation, token round-trip, tamper rejection, credential-free label |
+| `LedCommandBuilderTest` | 9 | Preset parsing, colour/brightness fill, clamping, hex parsing, malformed presets |
+| `ScooterTelemetryTest` | 5 | Name matching, battery decode, UTF-8 text, frame log cap |
+| `IrToyCodecTest` | 5 | VID/PID match, handshake frame, IRIO reply validation |
 
 ## Build verification
 
@@ -52,7 +59,7 @@ Device: Honor Magic `PTP-N49`, Android 17 (API 37).
 
 ```powershell
 adb install -r app\build\outputs\apk\debug\app-debug.apk
-$routes = @('home','tools','settings','ble','chat','ir','nfc','network','hid','lan','printer','camera','cast','plugins')
+$routes = @('home','tools','settings','ble','chat','ir','nfc','network','hid','lan','printer','camera','cast','plugins','led','scooter','usb_ir')
 foreach ($route in $routes) {
   adb shell am start -n com.aegissoft.dolphyx.debug/com.aegissoft.dolphyx.MainActivity --es dolphyx_route $route
   Start-Sleep -Seconds 2

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MrSpy00/DolphyX/releases"><img src="https://img.shields.io/badge/Release-v2.3.0-F4F4F4?style=for-the-badge&logo=android&logoColor=0A0A0A" alt="Release v2.3.0"></a>
+  <a href="https://github.com/MrSpy00/DolphyX/releases"><img src="https://img.shields.io/badge/Release-v2.4.0-F4F4F4?style=for-the-badge&logo=android&logoColor=0A0A0A" alt="Release v2.4.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2A2A2A?style=for-the-badge" alt="License GPL-3.0"></a>
   <a href="https://developer.android.com/about/versions"><img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-3D3D3D?style=for-the-badge&logo=android&logoColor=F4F4F4" alt="Android API 26+"></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.2"></a>
@@ -52,17 +52,20 @@ Uygulama; kök (root) gerektirmeden BLE, kızılötesi, NFC, Bluetooth HID, yere
 | Modül | Yetenek |
 | :--- | :--- |
 | **Bluetooth / BLE** | Eşleşmiş cihaz önceliği, RSSI, OUI üretici çözümleme, GATT servis/karakteristik keşfi |
-| **Dolphy Chat** | BLE GATT üzerinden yakın sohbet; ECDH P-256 + AES-256-GCM uçtan uca şifreleme, anahtar parmak izi, yeni satır çerçeveleme |
-| **IR** | 2.460 kumanda / 58.766 sinyal; 45 kategori, marka/model arama, favoriler, evrensel kumanda, 8 protokol + raw özel sinyal, Flipper `.ir` içe aktarma |
-| **NFC** | Etiket okuma (UID/tech/NDEF), metin/URL/Wi-Fi/vCard yazma, silme, AES-256-GCM kasası, Type-4 HCE |
-| **HID** | Eşleşmiş PC/TV için Bluetooth klavye, medya tuşları, trackpad |
+| **Dolphy Chat** | BLE GATT üzerinden yakın sohbet; ECDH P-256 + AES-256-GCM (sayaç + AAD ile v2 çerçeve), anahtar parmak izi, yeni satır çerçeveleme, ayarlardan seçilebilir "yalnızca şifreli sohbet" (varsayılan açık) |
+| **IR** | 2.460 kumanda / 58.766 sinyal; 45 kategori, marka/model arama, favoriler, evrensel kumanda, 8 protokol + raw özel sinyal, RC5 toggle, protokol tekrarları, Flipper `.ir` içe aktarma |
+| **IR (USB)** | USB IR Toy algılama, IRIO el sıkışması ve salt-okunur alma (deneysel; gönderme biçimi doğrulanana kadar kapalı) |
+| **NFC** | Etiket okuma (UID/tech/NDEF), metin/URL/Wi-Fi (WSC)/vCard yazma, silme, AES-256-GCM kasası, Type-4 HCE (gerçek NDEF boyutuna göre CC) |
+| **HID** | Eşleşmiş PC/TV için Bluetooth klavye, medya tuşları, trackpad (rapor protokolü, API 28+) |
 | **Ağ** | TCP port yoklama, HTTPS kontrolü, `/24` LAN taraması, DNS/TLS incelemesi |
-| **Yazıcı** | IPP/AirPrint mDNS keşfi + gerçek IPP Print-Job (PDF/metin/görsel) |
-| **Kamera** | RTSP/ONVIF mDNS keşfi, elle RTSP adresi, harici oynatıcıya devir |
-| **Cast** | SSDP DLNA keşfi, AVTransport ile TV'ye yayın, Range destekli yerel HTTP sunucusu |
+| **Yazıcı** | IPP/AirPrint mDNS keşfi + gerçek IPP 1.1 Print-Job (PDF/metin/görsel) |
+| **Kamera** | RTSP/ONVIF mDNS keşfi, elle RTSP adresi, uygulama içi Media3 RTSP oynatıcı (RTP/TCP) veya harici oynatıcı |
+| **Cast** | SSDP DLNA keşfi, AVTransport ile TV'ye yayın, token + Range destekli yerel HTTP sunucusu |
 | **QR** | Saf Kotlin QR üretimi, token korumalı yerel paylaşım sunucusu |
+| **LED** | ELK-BLEDOM ailesi şeritler: model ön ayarları, renk/beyaz/parlaklık/efekt, ham hex (deneysel) |
+| **Scooter** | Salt-okunur GATT telemetrisi: batarya, üretici, model, seri no, yazılım + ham bildirim hex'i |
 | **Eklenti** | Kanonik SHA-256 + yetki beyaz listesi; kod çalıştırma yok |
-| **Widget** | IR/NFC/uygulama kısayolları; `exported=false` |
+| **Widget** | IR/NFC/uygulama kısayolları; `exported=false`, monokrom |
 
 ## Tasarım
 
@@ -70,9 +73,9 @@ Uygulama; kök (root) gerektirmeden BLE, kızılötesi, NFC, Bluetooth HID, yere
 - **Kapsül dock:** Sabit genişlikli üç yuva; aktif sekme yalnızca vurgu ve etiketle belirginleşir, böylece dokunma hedefi parmağın altında kaymaz. Kare FAB görünürlüğü ve eylemi ayarlanabilir.
 - **Tema:** Açık, koyu ve sistem modu; edge-to-edge sistem çubukları, okunabilir sistem ikonları.
 - **Kişiselleştirme:** 6 vurgu + Material You (Rainbow varsayılan, Dolphy, Red, Green, Purple, Cyan), Flipper pixel font, %85–135 arayüz ölçeği, reduce motion, Functions Containers/Tiles ve Standard/Compact.
-- **Pixel sanat:** Aseprite ile üretilen logo, maskot ve banner (`px_logo.png`, `px_dolphin.png`, `px_scene.png`).
+- **Pixel sanat:** Aseprite ile üretilen maskot ve banner (`px_dolphin.png`, `px_scene.png`).
 - **Erişilebilirlik:** Edge-to-edge + `safeDrawingPadding()`, 48dp dokunma hedefleri, kesilmeyen metinler, sıfır emoji.
-- **Diller:** Türkçe ve İngilizce tam string eşitliği (545 anahtar).
+- **Diller:** Türkçe ve İngilizce tam string eşitliği (589 anahtar).
 
 ## Savunmacı Kapsam
 
@@ -135,8 +138,9 @@ DolphyX/
 
 ## Doğrulama
 
-- **42/42 JUnit 4 testi** başarılı.
+- **95/95 JUnit 4 testi** başarılı; `lintDebug` 0 hata.
 - Honor Magic `PTP-N49` (Android 17 / API 37) üzerinde tüm rotalar açıldı: `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
+- 2.4.0: `Medium_Phone_API_37.0` emülatöründe debug ve R8'li imzalı release ile 17 rota açıldı (`led, scooter, usb_ir` dahil) — **0 fatal**.
 - BLE taraması canlı sonuç döndürdü; IR kategorisi → marka → model → tuş gönderimi doğrulandı; QR sunucusu ve Chat hosting başlatıldı.
 
 ## Ekran Görüntüleri
@@ -153,9 +157,13 @@ DolphyX/
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/ble.png" width="220"> | <img src="docs/screenshots/nfc.png" width="220"> | <img src="docs/screenshots/lan.png" width="220"> | <img src="docs/screenshots/network.png" width="220"> |
 
-| HID | Eklentiler |
+| HID | Eklentiler | LED | Scooter |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/hid.png" width="220"> | <img src="docs/screenshots/plugins.png" width="220"> | <img src="docs/screenshots/led.png" width="220"> | <img src="docs/screenshots/scooter.png" width="220"> |
+
+| USB IR | |
 | :---: | :---: |
-| <img src="docs/screenshots/hid.png" width="220"> | <img src="docs/screenshots/plugins.png" width="220"> |
+| <img src="docs/screenshots/usb_ir.png" width="220"> | |
 
 ---
 
@@ -174,17 +182,20 @@ The app brings BLE, infrared, NFC, Bluetooth HID, local networking, IPP printing
 | Module | Capability |
 | :--- | :--- |
 | **Bluetooth / BLE** | Bonded-device priority, RSSI, OUI vendor lookup, GATT service/characteristic discovery |
-| **Dolphy Chat** | Nearby chat over BLE GATT; ECDH P-256 + AES-256-GCM end-to-end encryption, key fingerprint, newline framing |
-| **IR** | 2,460 remotes / 58,766 signals; 45 categories, brand/model search, favorites, universal remote, 8 protocols + raw custom signals, Flipper `.ir` import |
-| **NFC** | Tag reading (UID/tech/NDEF), text/URL/Wi-Fi/vCard writing, erase, AES-256-GCM vault, Type-4 HCE |
-| **HID** | Bluetooth keyboard, media keys, and trackpad for a paired PC/TV |
+| **Dolphy Chat** | Nearby chat over BLE GATT; ECDH P-256 + AES-256-GCM (v2 frames with counter + AAD), key fingerprint, newline framing, user-selectable "encrypted chat only" (on by default) |
+| **IR** | 2,460 remotes / 58,766 signals; 45 categories, brand/model search, favorites, universal remote, 8 protocols + raw custom signals, RC5 toggle, protocol repeats, Flipper `.ir` import |
+| **IR (USB)** | USB IR Toy detection, IRIO handshake and receive-only sampling (experimental; transmit disabled until the frame format is verified) |
+| **NFC** | Tag reading (UID/tech/NDEF), text/URL/Wi-Fi (WSC)/vCard writing, erase, AES-256-GCM vault, Type-4 HCE (CC derived from the real NDEF size) |
+| **HID** | Bluetooth keyboard, media keys, and trackpad for a paired PC/TV (report protocol, API 28+) |
 | **Network** | TCP port probe, HTTPS check, `/24` LAN scan, DNS/TLS inspection |
-| **Printer** | IPP/AirPrint mDNS discovery + real IPP Print-Job (PDF/text/image) |
-| **Camera** | RTSP/ONVIF mDNS discovery, manual RTSP address, hand-off to an external player |
-| **Cast** | SSDP DLNA discovery, AVTransport playback, Range-capable local HTTP server |
+| **Printer** | IPP/AirPrint mDNS discovery + real IPP 1.1 Print-Job (PDF/text/image) |
+| **Camera** | RTSP/ONVIF mDNS discovery, manual RTSP address, in-app Media3 RTSP player (RTP over TCP) or external player |
+| **Cast** | SSDP DLNA discovery, AVTransport playback, token + Range-capable local HTTP server |
 | **QR** | Pure Kotlin QR generation, token-protected local share server |
+| **LED** | ELK-BLEDOM family strips: model presets, colour/white/brightness/effect, raw hex (experimental) |
+| **Scooter** | Read-only GATT telemetry: battery, manufacturer, model, serial, firmware + raw notification hex |
 | **Plugins** | Canonical SHA-256 + permission allowlist; no code execution |
-| **Widget** | IR/NFC/app shortcuts; `exported=false` |
+| **Widget** | IR/NFC/app shortcuts; `exported=false`, monochrome |
 
 ## Design
 
@@ -192,9 +203,9 @@ The app brings BLE, infrared, NFC, Bluetooth HID, local networking, IPP printing
 - **Capsule dock:** Three fixed-width slots; the active tab only gains a highlight and label, so the tap target never shifts under a finger. Square FAB visibility and action are configurable.
 - **Theme:** Light, dark and system modes with edge-to-edge system bars and matching system icons.
 - **Personalisation:** 6 accents + Material You (Rainbow default, Dolphy, Red, Green, Purple, Cyan), Flipper pixel font, 85–135% UI scale, reduce motion, Functions Containers/Tiles and Standard/Compact styles.
-- **Pixel art:** Aseprite-generated logo, mascot and banner (`px_logo.png`, `px_dolphin.png`, `px_scene.png`).
+- **Pixel art:** Aseprite-generated mascot and banner (`px_dolphin.png`, `px_scene.png`).
 - **Accessibility:** Edge-to-edge + `safeDrawingPadding()`, 48dp touch targets, no clipped text, zero emoji.
-- **Languages:** Full Turkish and English string parity (545 keys).
+- **Languages:** Full Turkish and English string parity (589 keys).
 
 ## Defensive Scope
 
@@ -236,17 +247,18 @@ For release signing use `keystore.properties` or the `DOLPHYX_KEYSTORE_*` enviro
 
 ## Verification
 
-- **42/42 JUnit 4 tests** pass.
+- **95/95 JUnit 4 tests** pass; `lintDebug` reports 0 errors.
 - All routes opened on a Honor Magic `PTP-N49` (Android 17 / API 37): `home, tools, settings, ble, chat, ir, nfc, network, hid, lan, printer, camera, cast, plugins` — **0 fatal**.
+- 2.4.0: the `Medium_Phone_API_37.0` emulator opened 17 routes (including `led, scooter, usb_ir`) on both the debug build and the R8-minified signed release — **0 fatal**.
 - Live BLE scan returned real devices; IR category → brand → model → key transmission was exercised; QR server and Chat hosting started successfully.
 
 ## Privacy & Security
 
 - No analytics, ads, accounts, or cloud sync.
 - Sensitive preferences and the NFC vault are encrypted with AES-256-GCM via Android Keystore.
-- Cleartext HTTP is blocked globally; only the loopback QR server is allowed.
+- Cleartext HTTP is permitted only for the user's own LAN: every DLNA/IPP/media request is checked against a private-address guard (`LocalNetwork`) and the platform gate stays closed everywhere else. The QR server binds loopback by default.
 - HCE requires device unlock; exported components are minimized (`RECEIVER_NOT_EXPORTED`, `exported=false` widget).
-- Chat peers that run this build derive an ephemeral ECDH key and exchange AES-256-GCM messages; the UI shows the key fingerprint so both sides can compare it out of band. Older builds continue in plaintext and the UI warns about it. Local media stays on the device/LAN.
+- Chat peers that run this build derive an ephemeral ECDH key and exchange AES-256-GCM v2 frames (counter + AAD) with the key fingerprint shown so both sides can compare it out of band. The "Require encrypted chat" switch is on by default; when off, older peers can keep using v1 or plaintext, and the UI warns about it. Local media stays on the device/LAN.
 
 ## Screenshots
 
@@ -257,6 +269,10 @@ For release signing use `keystore.properties` or the `DOLPHYX_KEYSTORE_*` enviro
 | Printer | Camera | Cast | Settings |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/printer.png" width="220"> | <img src="docs/screenshots/camera.png" width="220"> | <img src="docs/screenshots/cast.png" width="220"> | <img src="docs/screenshots/settings.png" width="220"> |
+
+| LED | Scooter | USB IR |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/led.png" width="220"> | <img src="docs/screenshots/scooter.png" width="220"> | <img src="docs/screenshots/usb_ir.png" width="220"> |
 
 Captured on the release build at 100% font scale in the system dark theme.
 
