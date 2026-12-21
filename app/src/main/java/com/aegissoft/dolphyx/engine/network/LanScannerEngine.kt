@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -44,6 +45,7 @@ class LanScannerEngine {
     fun localIpv4(): String? {
         return try {
             NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback }
                 .flatMap { it.inetAddresses.toList() }
                 .firstOrNull { address ->
                     !address.isLoopbackAddress &&
@@ -63,64 +65,79 @@ class LanScannerEngine {
         return parts.take(3).joinToString(".")
     }
 
+    /**
+     * Sweeps the local /24. Ports on one host are probed in parallel while a global
+     * connection budget keeps the socket count bounded, so a missing host costs one
+     * timeout instead of one per port. Reverse DNS runs afterwards, bounded and off
+     * the critical path: `canonicalHostName` is a blocking resolver call that cannot
+     * be cancelled, and on some networks it stalls for seconds.
+     */
     suspend fun scan(
         onHost: (LanHost) -> Unit = {},
         onProgress: (Int) -> Unit = {},
     ): List<LanHost> = withContext(Dispatchers.IO) {
         val base = localSubnetBase() ?: return@withContext emptyList()
-        val semaphore = Semaphore(40)
+        val hostSlots = Semaphore(HOST_CONCURRENCY)
+        val connectionSlots = Semaphore(CONNECTION_CONCURRENCY)
         val found = mutableListOf<LanHost>()
         val lock = Any()
         coroutineScope {
             (1..254).map { octet ->
                 async {
-                    semaphore.withPermit {
+                    hostSlots.withPermit {
                         val ip = "$base.$octet"
-                        val open = probePorts(ip)
+                        val open = probePorts(ip, connectionSlots)
                         if (open.isNotEmpty()) {
                             val host = LanHost(
                                 ip = ip,
-                                hostname = resolveHostname(ip),
-                                openPorts = open,
-                                latencyMs = measureConnect(ip, open.first()),
+                                hostname = null,
+                                openPorts = open.map { it.port },
+                                latencyMs = open.minOf { it.latencyMs },
                             )
-                            synchronized(lock) {
-                                found.add(host)
-                                onHost(host)
-                            }
+                            synchronized(lock) { found.add(host) }
+                            onHost(host)
                         }
                         onProgress(octet)
                     }
                 }
             }.awaitAll()
         }
-        found.sortedWith(compareBy({ it.ip.substringAfterLast('.').toIntOrNull() ?: 0 }))
-    }
-
-    private fun probePorts(ip: String): List<Int> {
-        val open = mutableListOf<Int>()
-        for (port in SCAN_PORTS) {
-            try {
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(ip, port), TIMEOUT_MS)
-                    open.add(port)
+        val sorted = found.sortedWith(
+            compareBy({ it.ip.substringAfterLast('.').toIntOrNull() ?: 0 }),
+        )
+        val dnsSlots = Semaphore(DNS_CONCURRENCY)
+        coroutineScope {
+            sorted.map { host ->
+                async {
+                    val name = dnsSlots.withPermit {
+                        withTimeoutOrNull(DNS_TIMEOUT_MS) { resolveHostname(host.ip) }
+                    }
+                    host.copy(hostname = name)
                 }
-            } catch (_: Exception) {
-                // Port closed or filtered.
-            }
+            }.awaitAll()
         }
-        return open
     }
 
-    private fun measureConnect(ip: String, port: Int): Long {
-        val start = System.nanoTime()
-        return try {
-            Socket().use { it.connect(InetSocketAddress(ip, port), TIMEOUT_MS) }
-            (System.nanoTime() - start) / 1_000_000
-        } catch (e: Exception) {
-            -1
+    private data class PortProbe(val port: Int, val latencyMs: Long)
+
+    private suspend fun probePorts(ip: String, limit: Semaphore): List<PortProbe> =
+        coroutineScope {
+            SCAN_PORTS.map { port ->
+                async {
+                    limit.withPermit {
+                        val start = System.nanoTime()
+                        try {
+                            Socket().use { socket ->
+                                socket.connect(InetSocketAddress(ip, port), TIMEOUT_MS)
+                            }
+                            PortProbe(port, (System.nanoTime() - start) / 1_000_000)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
-    }
 
     private fun resolveHostname(ip: String): String? {
         return try {
@@ -141,14 +158,19 @@ class LanScannerEngine {
     }
 
     fun inspectTls(host: String, port: Int = 443): TlsCertificateInfo {
+        val bare = host.trim().removePrefix("[").removeSuffix("]")
         var socket: SSLSocket? = null
         return try {
             socket = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket() as SSLSocket
             socket.soTimeout = 6000
-            val params = socket.sslParameters
-            params.serverNames = listOf(SNIHostName(host))
-            socket.sslParameters = params
-            socket.connect(InetSocketAddress(host, port), 6000)
+            // SNIHostName rejects bare IP literals with IllegalArgumentException;
+            // the diagnostic must still be able to inspect an address directly.
+            if (!isIpLiteral(bare)) {
+                val params = socket.sslParameters
+                params.serverNames = listOf(SNIHostName(bare))
+                socket.sslParameters = params
+            }
+            socket.connect(InetSocketAddress(bare, port), 6000)
             socket.startHandshake()
             val session = socket.session
             val cert = session.peerCertificates.firstOrNull() as? X509Certificate
@@ -168,7 +190,23 @@ class LanScannerEngine {
     }
 
     companion object {
-        private const val TIMEOUT_MS = 180
-        private val SCAN_PORTS = listOf(80, 443, 22, 445, 139, 8080, 8443, 631, 9100, 554, 8009, 53, 62078)
+        private const val TIMEOUT_MS = 300
+        private const val HOST_CONCURRENCY = 32
+        private const val CONNECTION_CONCURRENCY = 96
+        private const val DNS_CONCURRENCY = 4
+        private const val DNS_TIMEOUT_MS = 1500L
+        private val SCAN_PORTS =
+            listOf(80, 443, 22, 445, 139, 8080, 8443, 631, 9100, 554, 8009, 53, 62078)
+
+        /** True for an IPv4 literal, an unbracketed IPv6 literal, or a zone-scoped address. */
+        fun isIpLiteral(host: String): Boolean {
+            if (host.isEmpty()) return false
+            if (host.contains(':')) return true
+            val parts = host.split('.')
+            return parts.size == 4 && parts.all { part ->
+                part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
+                    (part.toIntOrNull() ?: 256) <= 255
+            }
+        }
     }
 }

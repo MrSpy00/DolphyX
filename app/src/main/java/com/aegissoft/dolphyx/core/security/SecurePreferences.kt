@@ -32,6 +32,7 @@ class SecurePreferences(
     private const val KEY_FAB_ACTION = "enc_fab_action"
     private const val KEY_MENU_VIEW = "enc_menu_view"
     private const val KEY_MENU_STYLE = "enc_menu_style"
+    private const val KEY_CHAT_REQUIRE_SECURE = "enc_chat_require_secure"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -163,6 +164,11 @@ class SecurePreferences(
   fun isFabVisible(): Boolean = readBoolean(KEY_FAB_VISIBLE, true)
 
   fun setFabVisible(visible: Boolean) = writeBoolean(KEY_FAB_VISIBLE, visible)
+
+  /** Default on: a peer must complete the ECDH handshake before messages are sent. */
+  fun isChatRequireSecure(): Boolean = readBoolean(KEY_CHAT_REQUIRE_SECURE, true)
+
+  fun setChatRequireSecure(required: Boolean) = writeBoolean(KEY_CHAT_REQUIRE_SECURE, required)
 
   fun getFabAction(): String {
     val raw = readString(KEY_FAB_ACTION, FAB_ACTION_FUNCTIONS)

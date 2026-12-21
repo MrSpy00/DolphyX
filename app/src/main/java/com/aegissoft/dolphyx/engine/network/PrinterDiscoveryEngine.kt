@@ -1,9 +1,7 @@
 package com.aegissoft.dolphyx.engine.network
 
 import android.content.Context
-import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import com.aegissoft.dolphyx.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,117 +13,78 @@ data class DiscoveredPrinter(
     val serviceType: String,
     val path: String,
 ) {
-    val httpUrl: String get() = "${if (serviceType.startsWith("_ipps")) "https" else "http"}://$host:$port$path"
+    val httpUrl: String
+        get() = "${if (serviceType.startsWith("_ipps")) "https" else "http"}://" +
+            "${LocalNetwork.urlHost(host)}:$port$path"
+
     val ippUri: String get() = IppPrintClient.ippUri(host, port, path)
 }
 
 /**
  * mDNS/DNS-SD discovery for IPP printers. Discovery only; no print job is sent here.
+ *
+ * `_printer._tcp` advertises LPD (port 515), which DolphyX does not speak. Printers
+ * that publish it almost always run IPP on 631 as well, so the entry is mapped to the
+ * standard IPP port with the advertised resource path; if the device really is
+ * LPD-only the print request fails and the user sees that failure, never a fake
+ * success.
  */
 class PrinterDiscoveryEngine(context: Context) {
 
     private val appContext = context.applicationContext
-    private val nsdManager = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
-    private val resolved = linkedSetOf<String>()
-    private val activeListeners = mutableListOf<NsdManager.DiscoveryListener>()
 
     private val _printers = MutableStateFlow<List<DiscoveredPrinter>>(emptyList())
     val printers: StateFlow<List<DiscoveredPrinter>> = _printers.asStateFlow()
 
-    private val _isDiscovering = MutableStateFlow(false)
-    val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
+    private val discovery = MdnsDiscovery(
+        context = appContext,
+        serviceTypes = SERVICE_TYPES,
+        onResolved = ::onServiceResolved,
+        onLost = ::onServiceLost,
+    )
 
-    private val _status = MutableStateFlow<String?>(null)
-    val status: StateFlow<String?> = _status.asStateFlow()
+    val isDiscovering: StateFlow<Boolean> = discovery.isDiscovering
+    val status: StateFlow<String?> = discovery.status
 
     fun start() {
-        val manager = nsdManager ?: run {
-            _status.value = appContext.getString(R.string.nsd_status_unavailable)
-            return
-        }
-        if (_isDiscovering.value) return
         _printers.value = emptyList()
-        resolved.clear()
-        _isDiscovering.value = true
-        SERVICE_TYPES.forEach { type ->
-            val listener = createListener(manager, type)
-            activeListeners.add(listener)
-            try {
-                manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
-            } catch (e: Exception) {
-                _status.value = e.message
-            }
-        }
+        discovery.start()
     }
 
     fun stop() {
-        val manager = nsdManager ?: return
-        activeListeners.forEach { listener ->
-            runCatching { manager.stopServiceDiscovery(listener) }
-        }
-        activeListeners.clear()
-        _isDiscovering.value = false
+        discovery.stop()
     }
 
-    private fun createListener(manager: NsdManager, serviceType: String): NsdManager.DiscoveryListener {
-        return object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {
-                _status.value = appContext.getString(R.string.nsd_status_searching)
-            }
-
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (serviceInfo.serviceType != serviceType) return
-                val key = "${serviceInfo.serviceName}|${serviceInfo.serviceType}"
-                if (!resolved.add(key)) return
-                try {
-                    manager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                            _status.value = appContext.getString(R.string.nsd_status_resolve_failed, errorCode)
-                        }
-
-                        override fun onServiceResolved(info: NsdServiceInfo) {
-                            val host = info.host?.hostAddress ?: return
-                            val resourcePath = info.attributes["rp"]
-                                ?.toString(Charsets.UTF_8)
-                                ?.trim()
-                                .orEmpty()
-                                .ifBlank { IppPrintClient.DEFAULT_PATH }
-                            val printer = DiscoveredPrinter(
-                                name = info.serviceName,
-                                host = host,
-                                port = info.port,
-                                serviceType = info.serviceType,
-                                path = if (resourcePath.startsWith("/")) resourcePath else "/$resourcePath",
-                            )
-                            _printers.value = (_printers.value + printer)
-                                .distinctBy { "${it.host}:${it.port}" }
-                        }
-                    })
-                } catch (e: Exception) {
-                    _status.value = e.message
-                }
-            }
-
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                _printers.value = _printers.value.filterNot { it.name == serviceInfo.serviceName }
-            }
-
-            override fun onDiscoveryStopped(serviceType: String) {
-                _isDiscovering.value = false
-            }
-
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                _status.value = appContext.getString(R.string.nsd_status_discovery_failed, errorCode)
-                _isDiscovering.value = false
-            }
-
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                _status.value = appContext.getString(R.string.nsd_status_stop_failed, errorCode)
-            }
-        }
+    fun release() {
+        discovery.stop()
     }
 
-    companion object {
-        private val SERVICE_TYPES = listOf("_ipp._tcp", "_ipps._tcp", "_printer._tcp")
+    private fun onServiceResolved(info: NsdServiceInfo) {
+        val host = info.host?.hostAddress ?: return
+        val isLpd = info.serviceType == LPD_TYPE
+        val rawPath = info.attributes["rp"]
+            ?.toString(Charsets.UTF_8)
+            .orEmpty()
+            .ifBlank { IppPrintClient.DEFAULT_PATH }
+        val printer = DiscoveredPrinter(
+            name = info.serviceName,
+            host = host,
+            port = if (isLpd) IPP_PORT else info.port,
+            serviceType = info.serviceType,
+            path = IppPrintClient.sanitizePath(rawPath),
+        )
+        _printers.value = (_printers.value + printer).distinctBy { "${it.host}:${it.port}" }
+    }
+
+    private fun onServiceLost(info: NsdServiceInfo) {
+        // A service instance is identified by name + type, not by host, so a printer
+        // re-announcing on a new address does not leave a ghost row behind.
+        _printers.value = _printers.value.filterNot { it.name == info.serviceName }
+    }
+
+    private companion object {
+        val SERVICE_TYPES = listOf("_ipp._tcp", "_ipps._tcp", LPD_TYPE)
+        const val LPD_TYPE = "_printer._tcp"
+        const val IPP_PORT = 631
     }
 }

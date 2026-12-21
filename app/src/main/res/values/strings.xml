@@ -19,6 +19,7 @@
     <string name="action_stop">Stop</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
     <string name="action_copy">Copy</string>
     <string name="action_close">Close</string>
     <string name="action_cancel">Cancel</string>
@@ -355,6 +356,15 @@
     <string name="hid_text_hint">Text to type</string>
     <string name="hid_sent_count">Sent %1$d characters</string>
     <string name="hid_send_failed">Send failed. Check the HID connection.</string>
+    <string name="hid_status_unavailable">HID Device profile unavailable</string>
+    <string name="hid_status_bt_disabled">Bluetooth is off</string>
+    <string name="hid_status_permission">Bluetooth permission denied</string>
+    <string name="hid_status_connected">Connected to %1$s</string>
+    <string name="hid_status_disconnected">Disconnected</string>
+    <string name="hid_status_register_rejected">HID registration rejected</string>
+    <string name="hid_register_first">Register the HID profile first</string>
+    <string name="hid_status_connect_failed">Could not connect to the host</string>
+    <string name="hid_status_no_mapped">No supported characters in the text</string>
     <string name="hid_send_text">Send text</string>
     <string name="hid_volume_up">Volume up</string>
     <string name="hid_volume_down">Volume down</string>
@@ -421,6 +431,8 @@
     <string name="settings_section_security">SECURITY</string>
     <string name="settings_performance">Performance Mode</string>
     <string name="settings_performance_hint">Disables interface animations and heavy effects for low-end devices</string>
+    <string name="settings_chat_secure">Encrypt chat messages</string>
+    <string name="settings_chat_secure_hint">Waits for the key handshake before sending. Turn off only for older builds that cannot encrypt.</string>
     <string name="settings_flipper_font">Flipper Font</string>
     <string name="settings_flipper_font_hint">Uses the pixel display font for headings</string>
     <string name="settings_interface_scale">Interface scale</string>
@@ -507,6 +519,10 @@
     <string name="chat_e2e_plain">Not encrypted yet — the peer may be on an older build.</string>
     <string name="chat_status_locked">Encrypted message received without a session key.</string>
     <string name="chat_status_bad_cipher">Incoming message could not be decrypted.</string>
+    <string name="chat_status_secure_required">No encryption key yet. Allow plaintext chat in Settings for older builds.</string>
+    <string name="chat_status_plaintext_rejected">Plaintext message blocked: this session is encrypted.</string>
+    <string name="chat_status_replay">Replayed or reordered message dropped.</string>
+    <string name="chat_status_bad_peer_key">Peer sent an invalid encryption key.</string>
     <string name="printer_job_title">Print job</string>
     <string name="printer_pick_file">Choose document</string>
     <string name="printer_print">Print</string>

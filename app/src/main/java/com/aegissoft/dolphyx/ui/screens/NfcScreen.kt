@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,6 +96,15 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     var writeName by remember { mutableStateOf("") }
     var writePhone by remember { mutableStateOf("") }
     var writeEmail by remember { mutableStateOf("") }
+
+    // Writes run against the next tag that enters the field instead of a stale
+    // handle from a card the user already lifted.
+    val armedWriteResult by viewModel.nfcEngine.writeResult.collectAsState()
+    LaunchedEffect(armedWriteResult) {
+        armedWriteResult?.let { result ->
+            writeResult = if (result.success) writeSuccessMessage else writeFailureMessage
+        }
+    }
 
     val tabs = listOf(
         stringResource(R.string.nfc_tab_read),
@@ -220,19 +230,10 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        val raw = lastRawTag ?: return@OutlinedButton
-                                        scope.launch(Dispatchers.IO) {
-                                            val result = NfcWriterEngine.erase(raw)
-                                            viewModel.nfcEngine.parseTag(raw)
-                                            withContext(Dispatchers.Main) {
-                                                writeResult = result.fold(
-                                                    onSuccess = { eraseSuccessMessage },
-                                                    onFailure = { eraseFailureMessage },
-                                                )
-                                            }
-                                        }
+                                        viewModel.nfcEngine.armWrite { raw -> NfcWriterEngine.erase(raw) }
+                                        writeResult = tapFirstMessage
                                     },
-                                    enabled = lastRawTag != null && tag.isWritable,
+                                    enabled = tag.isWritable,
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(text = stringResource(R.string.nfc_erase_action), maxLines = 1)
@@ -326,26 +327,16 @@ fun NfcScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                         }
                         Button(
                             onClick = {
-                                val raw = lastRawTag
-                                if (raw == null) {
-                                    writeResult = tapFirstMessage
-                                    return@Button
-                                }
-                                scope.launch(Dispatchers.IO) {
-                                    val result = when (NdefKind.entries[writeKindIndex]) {
+                                val kind = NdefKind.entries[writeKindIndex]
+                                viewModel.nfcEngine.armWrite { raw ->
+                                    when (kind) {
                                         NdefKind.TEXT -> NfcWriterEngine.writeText(raw, writeText)
                                         NdefKind.URL -> NfcWriterEngine.writeUri(raw, writeUrl)
                                         NdefKind.WIFI -> NfcWriterEngine.writeWifi(raw, writeSsid, writePassword)
                                         NdefKind.VCARD -> NfcWriterEngine.writeVCard(raw, writeName, writePhone, writeEmail)
                                     }
-                                    viewModel.nfcEngine.parseTag(raw)
-                                    withContext(Dispatchers.Main) {
-                                        writeResult = result.fold(
-                                            onSuccess = { writeSuccessMessage },
-                                            onFailure = { writeFailureMessage },
-                                        )
-                                    }
                                 }
+                                writeResult = tapFirstMessage
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {

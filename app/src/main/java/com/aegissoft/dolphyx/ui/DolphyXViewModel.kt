@@ -69,6 +69,9 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     private val _flipperFont = MutableStateFlow(prefs.isFlipperFont())
     val flipperFont: StateFlow<Boolean> = _flipperFont.asStateFlow()
 
+    private val _chatRequireSecure = MutableStateFlow(prefs.isChatRequireSecure())
+    val chatRequireSecure: StateFlow<Boolean> = _chatRequireSecure.asStateFlow()
+
     private val _fabVisible = MutableStateFlow(prefs.isFabVisible())
     val fabVisible: StateFlow<Boolean> = _fabVisible.asStateFlow()
 
@@ -226,6 +229,11 @@ class DolphyXViewModel(application: Application) : AndroidViewModel(application)
     fun setReduceMotion(enabled: Boolean) {
         prefs.setReduceMotion(enabled)
         _reduceMotion.value = prefs.isReduceMotion()
+    }
+
+    fun setChatRequireSecure(required: Boolean) {
+        prefs.setChatRequireSecure(required)
+        _chatRequireSecure.value = prefs.isChatRequireSecure()
     }
 
     fun setFlipperFont(enabled: Boolean) {

@@ -2,6 +2,7 @@ package com.aegissoft.dolphyx.engine.ir
 
 import com.aegissoft.dolphyx.data.IrSignal
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class CarrierPattern(
     val frequencyHz: Int,
@@ -22,6 +23,17 @@ data class CarrierPattern(
 
 object IrProtocolEncoder {
 
+    const val MIN_FREQUENCY_HZ = 20_000
+    const val MAX_FREQUENCY_HZ = 60_000
+    const val MAX_RAW_PULSES = 1024
+    private const val MAX_PATTERN_PULSES = 1024
+
+    /**
+     * RC5/RC5X receivers ignore a second press of the same key while the toggle bit
+     * is unchanged, so the bit flips per key press, keyed by the signal identity.
+     */
+    private val rc5Toggles = ConcurrentHashMap<String, Boolean>()
+
     fun encodeSignal(signal: IrSignal): CarrierPattern? {
         return when (signal.sigType.lowercase(Locale.ROOT)) {
             "raw" -> encodeRaw(signal)
@@ -30,10 +42,14 @@ object IrProtocolEncoder {
         }
     }
 
+    /** True when the frequency is inside what ConsumerIrManager hardware can emit. */
+    fun isSupportedFrequency(hz: Int): Boolean = hz in MIN_FREQUENCY_HZ..MAX_FREQUENCY_HZ
+
     private fun encodeRaw(signal: IrSignal): CarrierPattern? {
         val raw = signal.rawData?.trim().orEmpty()
         if (raw.isEmpty()) return null
-        val parts = raw.split(Regex("\\s+"))
+        val parts = raw.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        if (parts.size > MAX_RAW_PULSES) return null
         val values = ArrayList<Int>(parts.size)
         for (part in parts) {
             val parsed = part.toIntOrNull() ?: return null
@@ -41,7 +57,8 @@ object IrProtocolEncoder {
             values.add(parsed)
         }
         if (values.isEmpty()) return null
-        val freq = signal.frequency?.takeIf { it > 0 } ?: 38000
+        val requested = signal.frequency?.takeIf { it > 0 } ?: 38_000
+        val freq = if (isSupportedFrequency(requested)) requested else 38_000
         return CarrierPattern(freq, values.toIntArray())
     }
 
@@ -52,7 +69,14 @@ object IrProtocolEncoder {
         if (addrBytes.isEmpty() || cmdBytes.isEmpty()) return null
 
         return when (protocol) {
-            "NEC" -> encodeNec(addrBytes[0], addrBytes[0].inv() and 0xFF, cmdBytes[0], cmdBytes[0].inv() and 0xFF)
+            // A one-byte address is the 8-bit NEC frame, so the second byte is its
+            // complement. Two bytes mean a 16-bit address and must not be inverted.
+            "NEC" -> encodeNec(
+                addrBytes[0],
+                addrBytes.getOrElse(1) { addrBytes[0].inv() and 0xFF },
+                cmdBytes[0],
+                cmdBytes.getOrElse(1) { cmdBytes[0].inv() and 0xFF },
+            )
             "NECEXT" -> encodeNec(
                 addrBytes[0],
                 addrBytes.getOrElse(1) { 0 },
@@ -61,26 +85,61 @@ object IrProtocolEncoder {
             )
             "NEC42" -> encodeNec42(addrBytes, cmdBytes)
             "SAMSUNG32" -> encodeSamsung32(addrBytes, cmdBytes)
-            "SIRC" -> encodeSirc(cmdBytes[0], addrBytes[0], totalBits = 12)
-            "SIRC15" -> encodeSirc(cmdBytes[0], addrBytes[0], totalBits = 15)
-            "SIRC20" -> encodeSirc20(cmdBytes[0], addrBytes)
-            "RC5" -> encodeRc5(addrBytes[0], cmdBytes[0], extended = false)
-            "RC5X" -> encodeRc5(addrBytes[0], cmdBytes[0], extended = true)
-            "RC6" -> encodeRc6(addrBytes[0], cmdBytes[0])
+            "SIRC" -> repeat(encodeSirc(cmdBytes[0], addrBytes[0], totalBits = 12), SIRC_REPEATS, SIRC_GAP_US)
+            "SIRC15" -> repeat(encodeSirc(cmdBytes[0], addrBytes[0], totalBits = 15), SIRC_REPEATS, SIRC_GAP_US)
+            "SIRC20" -> repeat(encodeSirc20(cmdBytes[0], addrBytes), SIRC_REPEATS, SIRC_GAP_US)
+            "RC5" -> encodeRc5(addrBytes[0], cmdBytes[0], extended = false, toggle = nextRc5Toggle(signal))
+            "RC5X" -> {
+                val extended = cmdBytes[0] and 0x40
+                encodeRc5(
+                    addrBytes[0],
+                    cmdBytes[0],
+                    extended = extended != 0,
+                    toggle = nextRc5Toggle(signal),
+                )
+            }
+            "RC6" -> repeat(encodeRc6(addrBytes[0], cmdBytes[0]), RC6_REPEATS, RC6_GAP_US)
             else -> null
+        }.let { pattern ->
+            // NEC and Samsung expect a repeat of the whole frame inside one press.
+            if (pattern == null) null else when (protocol) {
+                "NEC", "NECEXT", "NEC42" -> repeat(pattern, NEC_REPEATS, NEC_GAP_US)
+                "SAMSUNG32" -> repeat(pattern, SAMSUNG_REPEATS, SAMSUNG_GAP_US)
+                else -> pattern
+            }
         }
     }
 
     private fun parseHexBytes(hexStr: String?): IntArray {
         val clean = hexStr?.trim().orEmpty()
         if (clean.isEmpty()) return IntArray(0)
-        val tokens = clean.split(Regex("\\s+"))
+        val tokens = clean.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
         val out = IntArray(tokens.size)
         for (i in tokens.indices) {
-            val v = tokens[i].toIntOrNull(16) ?: return IntArray(0)
+            val token = tokens[i].removePrefix("0x").removePrefix("0X")
+            val v = token.toIntOrNull(16) ?: return IntArray(0)
             out[i] = v and 0xFF
         }
         return out
+    }
+
+    private fun nextRc5Toggle(signal: IrSignal): Int {
+        val key = "${signal.remoteId}|${signal.protocol}|${signal.address}|${signal.command}"
+        val next = rc5Toggles.compute(key) { _, current -> current != true } ?: false
+        return if (next) 1 else 0
+    }
+
+    /** Repeats a frame with a space gap, staying inside the platform pulse budget. */
+    private fun repeat(pattern: CarrierPattern, times: Int, gapMicros: Int): CarrierPattern {
+        if (times <= 1) return pattern
+        val base = pattern.patternMicros
+        if (base.size * times + (times - 1) > MAX_PATTERN_PULSES) return pattern
+        val out = ArrayList<Int>(base.size * times + times - 1)
+        for (i in 0 until times) {
+            if (i > 0) out.add(gapMicros)
+            base.forEach { out.add(it) }
+        }
+        return pattern.copy(patternMicros = out.toIntArray())
     }
 
     private fun encodeNec(a0: Int, a1: Int, c0: Int, c1: Int): CarrierPattern {
@@ -163,12 +222,12 @@ object IrProtocolEncoder {
         return CarrierPattern(40000, pattern.toIntArray())
     }
 
-    private fun encodeRc5(addr: Int, cmd: Int, extended: Boolean): CarrierPattern {
+    private fun encodeRc5(addr: Int, cmd: Int, extended: Boolean, toggle: Int): CarrierPattern {
         val halfBit = 889
         val s1 = 1
-        val s2 = if (extended && (cmd and 0x40) != 0) 0 else 1
-        val toggle = 0
-        val frame = (s1 shl 13) or (s2 shl 12) or (toggle shl 11) or ((addr and 0x1F) shl 6) or (cmd and 0x3F)
+        val s2 = if (extended) 0 else 1
+        val frame = (s1 shl 13) or (s2 shl 12) or ((toggle and 1) shl 11) or
+            ((addr and 0x1F) shl 6) or (cmd and 0x3F)
         val levels = ArrayList<Pair<Boolean, Int>>(28)
         for (i in 13 downTo 0) {
             val bit = (frame ushr i) and 1
@@ -180,7 +239,8 @@ object IrProtocolEncoder {
                 levels.add(false to halfBit)
             }
         }
-        return CarrierPattern(36000, mergeLevelsToPattern(levels))
+        val pattern = mergeLevelsToPattern(levels)
+        return repeat(CarrierPattern(36000, pattern), RC5_REPEATS, RC5_GAP_US)
     }
 
     private fun encodeRc6(addr: Int, cmd: Int): CarrierPattern {
@@ -258,4 +318,15 @@ object IrProtocolEncoder {
             out.add(if (bit == 1) oneSpaceUs else zeroSpaceUs)
         }
     }
+
+    private const val NEC_REPEATS = 2
+    private const val NEC_GAP_US = 40_000
+    private const val SAMSUNG_REPEATS = 2
+    private const val SAMSUNG_GAP_US = 40_000
+    private const val SIRC_REPEATS = 3
+    private const val SIRC_GAP_US = 25_000
+    private const val RC5_REPEATS = 2
+    private const val RC5_GAP_US = 89_000
+    private const val RC6_REPEATS = 2
+    private const val RC6_GAP_US = 50_000
 }

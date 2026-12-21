@@ -75,7 +75,7 @@ private val homeFilters = listOf(
 fun HomeScreen(
     viewModel: DolphyXViewModel,
     onNavigate: (String) -> Unit,
-    onRequestPermissions: () -> Unit,
+    onRequestPermissions: (() -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val isScanning by viewModel.bleEngine.isScanning.collectAsState()
@@ -162,9 +162,10 @@ fun HomeScreen(
                         if (isScanning) {
                             viewModel.bleEngine.stopScan()
                         } else {
-                            onRequestPermissions()
-                            viewModel.bleEngine.refreshBondedDevices()
-                            viewModel.bleEngine.startScan()
+                            onRequestPermissions {
+                                viewModel.bleEngine.refreshBondedDevices()
+                                viewModel.bleEngine.startScan()
+                            }
                         }
                     },
                 )
@@ -201,7 +202,7 @@ fun HomeScreen(
                 SmallPill(
                     text = if (batteryExempt) stringResource(R.string.dashboard_battery_exempt) else stringResource(R.string.dashboard_battery_opt),
                     icon = Icons.Rounded.BatteryChargingFull,
-                    onClick = { context.startActivity(DolphyXHardwareService.createBatteryOptimizationIntent(context)) },
+                    onClick = { DolphyXHardwareService.openBatteryOptimizationSettings(context) },
                 )
             }
         }
@@ -232,8 +233,7 @@ fun HomeScreen(
                     device = device,
                     isConnected = connectedAddress == device.address,
                     onConnect = {
-                        onRequestPermissions()
-                        viewModel.bleEngine.connectGatt(device.address)
+                        onRequestPermissions { viewModel.bleEngine.connectGatt(device.address) }
                     },
                     onDisconnect = { viewModel.bleEngine.disconnectGatt() },
                 )

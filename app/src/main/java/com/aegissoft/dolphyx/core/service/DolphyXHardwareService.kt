@@ -144,9 +144,21 @@ class DolphyXHardwareService : Service() {
       return powerManager.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun createBatteryOptimizationIntent(context: Context): Intent {
-      return Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-        data = Uri.parse("package:${context.packageName}")
+    /**
+     * Opens the battery-optimization screen. `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
+     * has no handler on some OEM builds and throws ActivityNotFoundException, so the
+     * generic settings screen and the app details page are tried as fallbacks.
+     */
+    fun openBatteryOptimizationSettings(context: Context) {
+      val packageUri = Uri.parse("package:${context.packageName}")
+      val candidates = listOf(
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(packageUri),
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(packageUri),
+      )
+      for (intent in candidates) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
       }
     }
   }

@@ -19,6 +19,7 @@
     <string name="action_stop">Durdur</string>
     <string name="action_refresh">Yenile</string>
     <string name="action_clear">Temizle</string>
+    <string name="action_back">Geri</string>
     <string name="action_copy">Kopyala</string>
     <string name="action_close">Kapat</string>
     <string name="action_cancel">İptal</string>
@@ -354,6 +355,15 @@
     <string name="hid_text_hint">Yazılacak metin</string>
     <string name="hid_sent_count">%1$d karakter gönderildi</string>
     <string name="hid_send_failed">Gönderim başarısız. HID bağlantısını kontrol edin.</string>
+    <string name="hid_status_unavailable">HID Aygıt profili kullanılamıyor</string>
+    <string name="hid_status_bt_disabled">Bluetooth kapalı</string>
+    <string name="hid_status_permission">Bluetooth izni verilmedi</string>
+    <string name="hid_status_connected">%1$s cihazına bağlandı</string>
+    <string name="hid_status_disconnected">Bağlantı kesildi</string>
+    <string name="hid_status_register_rejected">HID kaydı reddedildi</string>
+    <string name="hid_register_first">Önce HID profilini kaydedin</string>
+    <string name="hid_status_connect_failed">Bilgisayara bağlanılamadı</string>
+    <string name="hid_status_no_mapped">Metinde desteklenen karakter yok</string>
     <string name="hid_send_text">Metni gönder</string>
     <string name="hid_volume_up">Ses aç</string>
     <string name="hid_volume_down">Ses kıs</string>
@@ -420,6 +430,8 @@
     <string name="settings_section_security">GÜVENLİK</string>
     <string name="settings_performance">Performans Modu</string>
     <string name="settings_performance_hint">Düşük güçlü cihazlarda arayüz animasyonlarını ve ağır efektleri kapatır</string>
+    <string name="settings_chat_secure">Sohbet mesajlarını şifrele</string>
+    <string name="settings_chat_secure_hint">Göndermeden önce anahtar el sıkışmasını bekler. Yalnızca şifreleyemeyen eski sürümler için kapatın.</string>
     <string name="settings_flipper_font">Flipper Yazı Tipi</string>
     <string name="settings_flipper_font_hint">Başlıklarda piksel görüntüleme yazı tipini kullanır</string>
     <string name="settings_interface_scale">Arayüz ölçeği</string>
@@ -506,6 +518,10 @@
     <string name="chat_e2e_plain">Henüz şifrelenmedi — karşı cihaz eski sürümde olabilir.</string>
     <string name="chat_status_locked">Oturum anahtarı yokken şifreli mesaj alındı.</string>
     <string name="chat_status_bad_cipher">Gelen mesaj çözülemedi.</string>
+    <string name="chat_status_secure_required">Henüz şifreleme anahtarı yok. Eski sürümlerle sohbet için Ayarlar\'dan düz metne izin verin.</string>
+    <string name="chat_status_plaintext_rejected">Düz metin mesaj engellendi: bu oturum şifreli.</string>
+    <string name="chat_status_replay">Tekrar edilen veya sırası bozulan mesaj atıldı.</string>
+    <string name="chat_status_bad_peer_key">Karşı taraf geçersiz bir şifreleme anahtarı gönderdi.</string>
     <string name="printer_job_title">Yazdırma işi</string>
     <string name="printer_pick_file">Belge seç</string>
     <string name="printer_print">Yazdır</string>

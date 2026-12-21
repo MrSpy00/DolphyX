@@ -7,6 +7,7 @@ import com.aegissoft.dolphyx.core.config.DolphyXConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.Locale
 
 data class IrRemoteSummary(
     val id: Long,
@@ -92,8 +93,12 @@ class IrDatabaseHelper(context: Context) {
                 output.fd.sync()
             }
         }
-        if (target.exists() && !target.delete()) {
-            Log.w(TAG, "Failed to replace existing DB file at ${target.absolutePath}")
+        // A stale journal/WAL from the previous file would be replayed against the
+        // new database, so the sidecars go first — after the copy is safely on disk.
+        sidecarFiles(target).forEach { sidecar ->
+            if (sidecar.exists() && !sidecar.delete()) {
+                Log.w(TAG, "Failed to remove stale sidecar ${sidecar.name}")
+            }
         }
         if (!tempFile.renameTo(target)) {
             tempFile.copyTo(target, overwrite = true)
@@ -101,19 +106,32 @@ class IrDatabaseHelper(context: Context) {
         }
     }
 
-    fun getStats(): Pair<Int, Int> {
-        val db = ensureDatabase()
+    private fun sidecarFiles(target: File): List<File> = listOf(
+        File("${target.absolutePath}-journal"),
+        File("${target.absolutePath}-wal"),
+        File("${target.absolutePath}-shm"),
+    )
+
+    /**
+     * Runs [block] under the same lock that [close] takes, so a query can never hit
+     * an already-closed SQLiteDatabase. The DB is a small read-only asset, so
+     * serialising readers costs nothing compared to the crash it prevents.
+     */
+    private inline fun <T> withDatabase(block: (SQLiteDatabase) -> T): T = synchronized(dbLock) {
+        block(ensureDatabase())
+    }
+
+    fun getStats(): Pair<Int, Int> = withDatabase { db ->
         val remotesCount = db.rawQuery("SELECT COUNT(*) FROM remotes", null).use { c ->
             if (c.moveToFirst()) c.getInt(0) else 0
         }
         val signalsCount = db.rawQuery("SELECT COUNT(*) FROM signals", null).use { c ->
             if (c.moveToFirst()) c.getInt(0) else 0
         }
-        return remotesCount to signalsCount
+        remotesCount to signalsCount
     }
 
-    fun getCategories(): List<String> {
-        val db = ensureDatabase()
+    fun getCategories(): List<String> = withDatabase { db ->
         val result = mutableListOf<String>()
         db.rawQuery(
             "SELECT DISTINCT category FROM remotes " +
@@ -126,11 +144,10 @@ class IrDatabaseHelper(context: Context) {
                 result.add(c.getString(0))
             }
         }
-        return result
+        result
     }
 
-    fun getBrands(category: String? = null, query: String = ""): List<String> {
-        val db = ensureDatabase()
+    fun getBrands(category: String? = null, query: String = ""): List<String> = withDatabase { db ->
         val conditions = mutableListOf<String>()
         val args = mutableListOf<String>()
         if (!category.isNullOrBlank()) {
@@ -150,11 +167,10 @@ class IrDatabaseHelper(context: Context) {
                 result.add(c.getString(0))
             }
         }
-        return result
+        result
     }
 
-    fun getRemotes(brand: String, category: String? = null, query: String = ""): List<IrRemoteSummary> {
-        val db = ensureDatabase()
+    fun getRemotes(brand: String, category: String? = null, query: String = ""): List<IrRemoteSummary> = withDatabase { db ->
         val conditions = mutableListOf("brand = ?")
         val args = mutableListOf(brand)
         if (!category.isNullOrBlank()) {
@@ -187,11 +203,10 @@ class IrDatabaseHelper(context: Context) {
                 )
             }
         }
-        return result
+        result
     }
 
-    fun getSignals(remoteId: Long): List<IrSignal> {
-        val db = ensureDatabase()
+    fun getSignals(remoteId: Long): List<IrSignal> = withDatabase { db ->
         val sql = """
             SELECT id, remote_id, name, sig_type, protocol, address, command, frequency, duty_cycle, raw_data
             FROM signals
@@ -204,51 +219,60 @@ class IrDatabaseHelper(context: Context) {
                 result.add(readSignal(c))
             }
         }
-        return result
+        result
     }
 
+    /**
+     * SQLite bound-variable limits are 999 on older builds, so a favourites set with
+     * more rows than that is split into chunks instead of failing the whole query.
+     */
     fun getSignalsByIds(ids: Set<Long>): List<IrSignal> {
         if (ids.isEmpty()) return emptyList()
-        val db = ensureDatabase()
-        val placeholders = ids.joinToString(",") { "?" }
-        val sql = """
-            SELECT id, remote_id, name, sig_type, protocol, address, command, frequency, duty_cycle, raw_data
-            FROM signals
-            WHERE id IN ($placeholders)
-            ORDER BY name COLLATE NOCASE ASC
-        """.trimIndent()
         val result = mutableListOf<IrSignal>()
-        db.rawQuery(sql, ids.map { it.toString() }.toTypedArray()).use { c ->
-            while (c.moveToNext()) {
-                result.add(readSignal(c))
+        ids.chunked(MAX_SQL_VARIABLES).forEach { chunk ->
+            result += withDatabase { db ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                val sql = """
+                    SELECT id, remote_id, name, sig_type, protocol, address, command, frequency, duty_cycle, raw_data
+                    FROM signals
+                    WHERE id IN ($placeholders)
+                    ORDER BY name COLLATE NOCASE ASC
+                """.trimIndent()
+                val rows = mutableListOf<IrSignal>()
+                db.rawQuery(sql, chunk.map { it.toString() }.toTypedArray()).use { c ->
+                    while (c.moveToNext()) {
+                        rows.add(readSignal(c))
+                    }
+                }
+                rows
             }
         }
-        return result
+        return result.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
 
-    fun getFirstRemoteWithSignal(category: String, signalNameLike: String): Pair<IrRemoteSummary, List<IrSignal>>? {
-        val db = ensureDatabase()
-        val sql = """
-            SELECT r.id, r.category, r.brand, r.model, r.source, r.signal_count
-            FROM remotes r
-            JOIN signals s ON s.remote_id = r.id
-            WHERE r.category = ? AND lower(s.name) LIKE ?
-            ORDER BY r.brand COLLATE NOCASE ASC, r.model COLLATE NOCASE ASC
-            LIMIT 1
-        """.trimIndent()
-        return db.rawQuery(sql, arrayOf(category, "%${signalNameLike.lowercase()}%")).use { c ->
-            if (!c.moveToFirst()) return null
-            val remote = IrRemoteSummary(
-                id = c.getLong(0),
-                category = c.getString(1),
-                brand = c.getString(2),
-                model = c.getString(3),
-                source = c.getString(4),
-                signalCount = c.getInt(5),
-            )
+    fun getFirstRemoteWithSignal(category: String, signalNameLike: String): Pair<IrRemoteSummary, List<IrSignal>>? =
+        withDatabase { db ->
+            val sql = """
+                SELECT r.id, r.category, r.brand, r.model, r.source, r.signal_count
+                FROM remotes r
+                JOIN signals s ON s.remote_id = r.id
+                WHERE r.category = ? AND lower(s.name) LIKE ?
+                ORDER BY r.brand COLLATE NOCASE ASC, r.model COLLATE NOCASE ASC
+                LIMIT 1
+            """.trimIndent()
+            val remote = db.rawQuery(sql, arrayOf(category, "%${signalNameLike.lowercase()}%")).use { c ->
+                if (!c.moveToFirst()) return@withDatabase null
+                IrRemoteSummary(
+                    id = c.getLong(0),
+                    category = c.getString(1),
+                    brand = c.getString(2),
+                    model = c.getString(3),
+                    source = c.getString(4),
+                    signalCount = c.getInt(5),
+                )
+            }
             remote to getSignals(remote.id)
         }
-    }
 
     private fun readSignal(c: android.database.Cursor): IrSignal {
         return IrSignal(
@@ -274,6 +298,7 @@ class IrDatabaseHelper(context: Context) {
 
     companion object {
         private const val TAG = "IrDatabaseHelper"
+        private const val MAX_SQL_VARIABLES = 900
         private val DB_NAME: String = DolphyXConfig.irdbAssetName
     }
 }

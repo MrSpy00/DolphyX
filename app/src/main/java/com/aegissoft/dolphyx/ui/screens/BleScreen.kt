@@ -62,7 +62,7 @@ private enum class BleFilter {
 @Composable
 fun BleScreen(
     viewModel: DolphyXViewModel,
-    onRequestBlePermissions: () -> Unit,
+    onRequestBlePermissions: (() -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
     val isScanning by viewModel.bleEngine.isScanning.collectAsState()
@@ -131,9 +131,10 @@ fun BleScreen(
                             if (isScanning) {
                                 viewModel.bleEngine.stopScan()
                             } else {
-                                onRequestBlePermissions()
-                                viewModel.bleEngine.refreshBondedDevices()
-                                viewModel.bleEngine.startScan()
+                                onRequestBlePermissions {
+                                    viewModel.bleEngine.refreshBondedDevices()
+                                    viewModel.bleEngine.startScan()
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -155,8 +156,7 @@ fun BleScreen(
 
                     FilledTonalButton(
                         onClick = {
-                            onRequestBlePermissions()
-                            viewModel.bleEngine.refreshBondedDevices()
+                            onRequestBlePermissions { viewModel.bleEngine.refreshBondedDevices() }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -277,8 +277,7 @@ fun BleScreen(
                     device = device,
                     isConnected = connectedAddress == device.address,
                     onConnect = {
-                        onRequestBlePermissions()
-                        viewModel.bleEngine.connectGatt(device.address)
+                        onRequestBlePermissions { viewModel.bleEngine.connectGatt(device.address) }
                     },
                     onDisconnect = { viewModel.bleEngine.disconnectGatt() },
                 )

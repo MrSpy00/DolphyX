@@ -2,6 +2,7 @@ package com.aegissoft.dolphyx.engine.cast
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aegissoft.dolphyx.engine.network.LocalNetwork
 import org.w3c.dom.Element
 import java.io.StringReader
 import java.net.DatagramPacket
@@ -10,6 +11,7 @@ import java.net.InetAddress
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 
@@ -58,7 +60,7 @@ class DlnaCastEngine {
             }
         }
 
-        locations.mapNotNull { location ->
+        locations.take(MAX_LOCATIONS).mapNotNull { location ->
             runCatching {
                 val xml = fetchText(location)
                 val (name, control) = parseDeviceDescription(xml, location)
@@ -68,7 +70,8 @@ class DlnaCastEngine {
     }
 
     suspend fun setAvTransportUri(device: DlnaDevice, mediaUrl: String): Boolean = withContext(Dispatchers.IO) {
-        val escaped = mediaUrl.replace("&", "&amp;")
+        if (!LocalNetwork.isLanUrl(device.controlUrl)) return@withContext false
+        val escaped = escapeXml(mediaUrl)
         val body = soapEnvelope(
             service = SERVICE,
             action = "SetAVTransportURI",
@@ -79,6 +82,7 @@ class DlnaCastEngine {
     }
 
     suspend fun play(device: DlnaDevice): Boolean = withContext(Dispatchers.IO) {
+        if (!LocalNetwork.isLanUrl(device.controlUrl)) return@withContext false
         val body = soapEnvelope(
             service = SERVICE,
             action = "Play",
@@ -88,6 +92,7 @@ class DlnaCastEngine {
     }
 
     suspend fun stop(device: DlnaDevice): Boolean = withContext(Dispatchers.IO) {
+        if (!LocalNetwork.isLanUrl(device.controlUrl)) return@withContext false
         val body = soapEnvelope(
             service = SERVICE,
             action = "Stop",
@@ -113,11 +118,23 @@ class DlnaCastEngine {
     }
 
     private fun fetchText(url: String): String {
+        if (!LocalNetwork.isLanUrl(url)) return ""
         val connection = URL(url).openConnection() as HttpURLConnection
         return try {
             connection.connectTimeout = HTTP_CONNECT_TIMEOUT_MS
             connection.readTimeout = HTTP_READ_TIMEOUT_MS
-            connection.inputStream.bufferedReader().use { it.readText() }
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (total < MAX_DESCRIPTION_BYTES) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, MAX_DESCRIPTION_BYTES - total))
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    total += read
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
         } finally {
             connection.disconnect()
         }
@@ -133,6 +150,8 @@ class DlnaCastEngine {
         private const val SSDP_SOCKET_TIMEOUT_MS = 500
         private const val HTTP_CONNECT_TIMEOUT_MS = 4000
         private const val HTTP_READ_TIMEOUT_MS = 5000
+        private const val MAX_LOCATIONS = 32
+        private const val MAX_DESCRIPTION_BYTES = 256 * 1024
 
         private fun soapEnvelope(service: String, action: String, inner: String): String =
             """<?xml version="1.0" encoding="utf-8"?>
@@ -142,21 +161,27 @@ class DlnaCastEngine {
   </s:Body>
 </s:Envelope>"""
 
-        /** Extracts the LOCATION header from an SSDP response. */
+        /**
+         * Extracts the LOCATION header from an SSDP response. Only private/LAN
+         * addresses are accepted so a spoofed reply cannot pivot into public
+         * hosts or the loopback interface.
+         */
         fun parseLocation(message: String): String? {
             return message.lineSequence()
                 .firstOrNull { it.startsWith("LOCATION:", ignoreCase = true) }
                 ?.substringAfter(':')
                 ?.trim()
-                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?.takeIf { LocalNetwork.isLanUrl(it) }
         }
 
         /** Returns the friendly name and the AVTransport control URL resolved against [baseUrl]. */
         fun parseDeviceDescription(xml: String, baseUrl: String): Pair<String, String?> {
-            val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(InputSource(StringReader(xml)))
+            if (xml.length > MAX_DESCRIPTION_BYTES) return "" to null
+            val document = runCatching {
+                secureDocumentBuilder().parse(InputSource(StringReader(xml)))
+            }.getOrNull() ?: return "" to null
             val friendlyName = document.getElementsByTagName("friendlyName")
-                .item(0)?.textContent?.trim().orEmpty().ifBlank { "DLNA renderer" }
+                .item(0)?.textContent?.trim().orEmpty()
 
             var control: String? = null
             val services = document.getElementsByTagName("service")
@@ -171,6 +196,39 @@ class DlnaCastEngine {
                 }
             }
             return friendlyName to control
+        }
+
+        /** DOCTYPE and every external entity are rejected (XXE / SSRF / billion laughs). */
+        fun secureDocumentBuilder(): DocumentBuilder {
+            val factory = DocumentBuilderFactory.newInstance()
+            runCatching {
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            }
+            runCatching {
+                factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            }
+            runCatching {
+                factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            }
+            runCatching {
+                factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            }
+            runCatching { factory.isXIncludeAware = false }
+            runCatching { factory.isExpandEntityReferences = false }
+            return factory.newDocumentBuilder()
+        }
+
+        fun escapeXml(value: String): String = buildString(value.length) {
+            for (char in value) {
+                when (char) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&apos;")
+                    else -> append(char)
+                }
+            }
         }
     }
 }

@@ -88,13 +88,13 @@ fun SettingsScreen(
     val uiScale by viewModel.uiScale.collectAsState()
     val reduceMotion by viewModel.reduceMotion.collectAsState()
     val flipperFont by viewModel.flipperFont.collectAsState()
+    val chatSecure by viewModel.chatRequireSecure.collectAsState()
     val fabVisible by viewModel.fabVisible.collectAsState()
     val fabAction by viewModel.fabAction.collectAsState()
     val menuView by viewModel.menuView.collectAsState()
     val menuStyle by viewModel.menuStyle.collectAsState()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val reduceMotionSetting by viewModel.reduceMotion.collectAsState()
     val allowBackup = remember(context) {
         context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP != 0
     }
@@ -116,7 +116,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    AnimatedDolphin(reduceMotion = reduceMotionSetting)
+                    AnimatedDolphin(reduceMotion = reduceMotion)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = DolphyXConfig.appBrand,
@@ -174,6 +174,17 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_performance_hint),
                     checked = reduceMotion,
                     onCheckedChange = { viewModel.setReduceMotion(it) },
+                )
+            }
+        }
+
+        item {
+            DolphyXCard {
+                DolphySwitchRow(
+                    title = stringResource(R.string.settings_chat_secure),
+                    subtitle = stringResource(R.string.settings_chat_secure_hint),
+                    checked = chatSecure,
+                    onCheckedChange = { viewModel.setChatRequireSecure(it) },
                 )
             }
         }

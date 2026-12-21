@@ -17,8 +17,9 @@ class IppPrintClientTest {
             documentFormat = "text/plain",
             document = document,
         )
-        assertEquals(0x02, payload[0].toInt())
-        assertEquals(0x00, payload[1].toInt())
+        // IPP/1.1 request: major 1, minor 1, then the Print-Job operation id.
+        assertEquals(0x01, payload[0].toInt())
+        assertEquals(0x01, payload[1].toInt())
         assertEquals(0x00, payload[2].toInt())
         assertEquals(0x02, payload[3].toInt())
         assertEquals(0x01, payload[8].toInt())

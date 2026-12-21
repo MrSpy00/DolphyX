@@ -53,4 +53,43 @@ class IrFileImporterTest {
         """.trimIndent()
         assertEquals(0, IrFileImporter.parse(content).size)
     }
+
+    @Test
+    fun joinsMultilineRawData() {
+        val content = """
+            Filetype: IR signals file
+            Version: 1
+            #
+            name: Power
+            type: raw
+            frequency: 38000
+            data: 9024 4474 566 566 566 1690 566 566
+              566 1690 566 566 566 1690 566 566
+              566 566 566 1690 566 40000
+            #
+        """.trimIndent()
+
+        val signals = IrFileImporter.parse(content)
+        assertEquals(1, signals.size)
+        val parts = signals[0].command.split(" ")
+        assertEquals(22, parts.size)
+        assertEquals("9024", parts.first())
+        assertEquals("40000", parts.last())
+    }
+
+    @Test
+    fun acceptsHexPrefixedBytesInParsedSignals() {
+        val content = """
+            name: Power
+            type: parsed
+            protocol: NEC
+            address: 0x04 0x00
+            command: 0x08
+            frequency: 36000
+        """.trimIndent()
+        val signals = IrFileImporter.parse(content)
+        assertEquals(1, signals.size)
+        assertEquals("0x04 0x00", signals[0].address)
+        assertEquals(36000, signals[0].frequency)
+    }
 }

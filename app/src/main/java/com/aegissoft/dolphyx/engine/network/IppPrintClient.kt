@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 /** Result of an IPP Print-Job request. */
 data class IppPrintResult(val success: Boolean, val statusCode: Int, val detail: String)
@@ -37,7 +38,8 @@ object IppPrintClient {
         document: ByteArray,
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        out.write(byteArrayOf(0x02, 0x00)) // IPP version 2.0
+        // IPP/1.1 is accepted by 1.1, 2.0 and 2.1 servers; 2.0-only servers are rare.
+        out.write(byteArrayOf(0x01, 0x01))
         out.write(byteArrayOf((OP_PRINT_JOB shr 8).toByte(), OP_PRINT_JOB.toByte()))
         out.write(byteArrayOf(0x00, 0x00, 0x00, REQUEST_ID.toByte())) // request-id
         out.write(TAG_OPERATION_ATTRIBUTES)
@@ -59,8 +61,18 @@ object IppPrintClient {
     }
 
     fun ippUri(host: String, port: Int, path: String): String {
-        val cleanPath = path.trim().ifBlank { DEFAULT_PATH }.let { if (it.startsWith("/")) it else "/$it" }
+        val cleanPath = sanitizePath(path)
         return "ipp://$host:$port$cleanPath"
+    }
+
+    /** mDNS `rp` is untrusted: whitespace, quotes and angle brackets break the URI attribute. */
+    fun sanitizePath(rawPath: String): String {
+        val trimmed = rawPath.trim().replace("\\", "/")
+        val safe = trimmed.filter { it.isLetterOrDigit() || it in "/._~-@:+,;=()[]!$&'*" }
+        // Drop empty, "." and ".." segments so a hostile advertisement cannot walk up.
+        val segments = safe.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+        val clean = if (segments.isEmpty()) DEFAULT_PATH.trimStart('/') else segments.joinToString("/")
+        return "/$clean"
     }
 
     suspend fun print(
@@ -71,6 +83,13 @@ object IppPrintClient {
         documentFormat: String,
         document: ByteArray,
     ): IppPrintResult = withContext(Dispatchers.IO) {
+        if (!LocalNetwork.isLanUrl(httpUrl)) {
+            return@withContext IppPrintResult(
+                success = false,
+                statusCode = -1,
+                detail = "Printer is not on the local network",
+            )
+        }
         runCatching {
             val payload = buildPrintJob(printerUri, jobName, userName, documentFormat, document)
             val connection = URL(httpUrl).openConnection() as HttpURLConnection
@@ -82,9 +101,13 @@ object IppPrintClient {
                 connection.setRequestProperty("Content-Type", "application/ipp")
                 connection.setFixedLengthStreamingMode(payload.size)
                 connection.outputStream.use { it.write(payload) }
-                val status = parseStatusCode(connection.inputStream.use { it.readBytes() })
+                val responseCode = connection.responseCode
+                val body = (if (responseCode >= 400) connection.errorStream else connection.inputStream)
+                    ?.use { it.readBytes() }
+                    ?: ByteArray(0)
+                val status = parseStatusCode(body)
                 IppPrintResult(
-                    success = status == 0x0000,
+                    success = status in 0x0000..0x00FF,
                     statusCode = status,
                     detail = statusText(status),
                 )
@@ -109,9 +132,9 @@ object IppPrintClient {
     }
 
     private fun statusText(status: Int): String = when {
-        status == 0x0000 -> "Print job accepted"
-        status in 0x0400..0x04FF -> "Client error (0x${status.toString(16)})"
-        status in 0x0500..0x05FF -> "Server error (0x${status.toString(16)})"
-        else -> "IPP status 0x${status.toString(16)}"
+        status in 0x0000..0x00FF -> "Print job accepted"
+        status in 0x0400..0x04FF -> "Client error (0x${status.toString(16).uppercase(Locale.ROOT)})"
+        status in 0x0500..0x05FF -> "Server error (0x${status.toString(16).uppercase(Locale.ROOT)})"
+        else -> "IPP status 0x${status.toString(16).uppercase(Locale.ROOT)}"
     }
 }

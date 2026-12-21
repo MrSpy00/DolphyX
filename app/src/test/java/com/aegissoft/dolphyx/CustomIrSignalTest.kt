@@ -25,7 +25,8 @@ class CustomIrSignalTest {
         val pattern = IrProtocolEncoder.encodeSignal(signal)
         assertNotNull(pattern)
         assertEquals(38000, pattern!!.frequencyHz)
-        assertEquals(67, pattern.patternMicros.size)
+        // One NEC frame is 67 pulses; a press repeats it once with a 40 ms gap.
+        assertEquals(135, pattern.patternMicros.size)
     }
 
     @Test

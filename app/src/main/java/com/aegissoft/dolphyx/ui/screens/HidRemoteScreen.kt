@@ -1,6 +1,12 @@
 package com.aegissoft.dolphyx.ui.screens
 
+import android.Manifest
 import android.bluetooth.BluetoothDevice
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -49,17 +55,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aegissoft.dolphyx.R
 import com.aegissoft.dolphyx.ui.DolphyXViewModel
+import com.aegissoft.dolphyx.ui.components.DolphyPrimaryPillButton
 import com.aegissoft.dolphyx.ui.components.DolphyXCard
 import com.aegissoft.dolphyx.ui.components.DolphyScreenHeader
 import com.aegissoft.dolphyx.ui.components.DolphyXSectionHeader
 import com.aegissoft.dolphyx.ui.components.DolphyXStatusBadge
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,6 +78,13 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
     var refreshTick by remember { mutableIntStateOf(0) }
     var textDraft by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var permissionsGranted by remember { mutableStateOf(hasHidPermission(context)) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        permissionsGranted = hasHidPermission(context)
+        refreshTick++
+    }
     val hosts = remember(refreshTick) { viewModel.hidController.bondedDevices() }
 
     LazyColumn(
@@ -107,18 +121,37 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                         icon = Icons.Rounded.Keyboard,
                     )
                 }
+                if (!permissionsGranted) {
+                    Text(
+                        text = stringResource(R.string.ble_permission_required),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DolphyPrimaryPillButton(
+                        text = stringResource(R.string.action_grant_permission),
+                        icon = Icons.Rounded.Bluetooth,
+                        onClick = { permissionLauncher.launch(hidPermissions()) },
+                    )
+                }
                 Text(
                     text = stringResource(R.string.hid_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                status.message?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = {
                             viewModel.hidController.start()
                             feedback = context.getString(R.string.hid_registering)
                         },
-                        enabled = status.supported,
+                        enabled = status.supported && permissionsGranted,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(imageVector = Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -130,6 +163,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                             refreshTick++
                             feedback = null
                         },
+                        enabled = permissionsGranted,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -189,11 +223,11 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     onClick = {
                         val payload = textDraft
                         if (payload.isBlank()) return@Button
-                        scope.launch(Dispatchers.IO) {
+                        scope.launch {
                             val result = viewModel.hidController.sendText(payload)
                             feedback = result.fold(
                                 onSuccess = { context.getString(R.string.hid_sent_count, it) },
-                                onFailure = { context.getString(R.string.hid_send_failed) },
+                                onFailure = { it.message ?: context.getString(R.string.hid_send_failed) },
                             )
                         }
                     },
@@ -207,7 +241,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = {
-                            scope.launch(Dispatchers.IO) { viewModel.hidController.sendConsumer(true) }
+                            scope.launch { viewModel.hidController.sendConsumer(true) }
                         },
                         enabled = status.connectedHost != null,
                         modifier = Modifier.weight(1f),
@@ -218,7 +252,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     }
                     FilledTonalButton(
                         onClick = {
-                            scope.launch(Dispatchers.IO) { viewModel.hidController.sendConsumer(false) }
+                            scope.launch { viewModel.hidController.sendConsumer(false) }
                         },
                         enabled = status.connectedHost != null,
                         modifier = Modifier.weight(1f),
@@ -272,7 +306,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = {
-                            scope.launch(Dispatchers.IO) {
+                            scope.launch {
                                 viewModel.hidController.sendMouse(1, 0, 0, 0)
                                 viewModel.hidController.sendMouse(0, 0, 0, 0)
                             }
@@ -282,7 +316,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     ) { Text(text = stringResource(R.string.hid_left_click), maxLines = 1) }
                     FilledTonalButton(
                         onClick = {
-                            scope.launch(Dispatchers.IO) {
+                            scope.launch {
                                 viewModel.hidController.sendMouse(2, 0, 0, 0)
                                 viewModel.hidController.sendMouse(0, 0, 0, 0)
                             }
@@ -292,7 +326,7 @@ fun HidRemoteScreen(viewModel: DolphyXViewModel, onBack: () -> Unit) {
                     ) { Text(text = stringResource(R.string.hid_right_click), maxLines = 1) }
                     FilledTonalButton(
                         onClick = {
-                            scope.launch(Dispatchers.IO) { viewModel.hidController.sendMouse(0, 0, 0, 1) }
+                            scope.launch { viewModel.hidController.sendMouse(0, 0, 0, 1) }
                         },
                         enabled = status.connectedHost != null,
                         modifier = Modifier.weight(1f),
@@ -362,4 +396,23 @@ private fun safeName(device: BluetoothDevice): String {
     } catch (e: SecurityException) {
         device.address
     }
+}
+
+private fun hasHidPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.BLUETOOTH_CONNECT,
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+private fun hidPermissions(): Array<String> = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+} else {
+    arrayOf(Manifest.permission.BLUETOOTH_CONNECT)
 }

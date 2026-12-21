@@ -3,6 +3,7 @@ package com.aegissoft.dolphyx
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Build
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -91,6 +93,12 @@ object DolphyRoutes {
     const val CHAT = "chat"
 
     val primary = setOf(HOME, TOOLS, SETTINGS)
+    val detail = setOf(BLE, IR, NFC, NETWORK, PLUGINS, HID, LAN, PRINTER, CAMERA, CAST, CHAT)
+
+    /** Every route the NavHost can resolve; anything else is rejected before navigation. */
+    val all = primary + detail
+
+    fun isKnown(route: String?): Boolean = route != null && route in all
 }
 
 private val primaryRoutes = DolphyRoutes.primary
@@ -105,11 +113,17 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: DolphyXViewModel by viewModels()
     private var widgetRoute by mutableStateOf<String?>(null)
+    private var pendingPermissionAction: (() -> Unit)? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
         viewModel.bleEngine.refreshBondedDevices()
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        // Only continue when the Bluetooth permissions actually landed; otherwise
+        // the caller would run a scan that throws SecurityException again.
+        if (missingBlePermissions().isEmpty()) action?.invoke()
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -124,7 +138,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        widgetRoute = intent?.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)
+        val widgetExtra = intent?.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)
+        // A widget/third-party intent must not be able to push an unknown route into
+        // the NavHost: the navigator throws IllegalArgumentException and the app dies.
+        widgetRoute = widgetExtra?.takeIf { DolphyRoutes.isKnown(it) }
         handleNfcIntent(intent)
 
         setContent {
@@ -166,7 +183,7 @@ class MainActivity : ComponentActivity() {
                 }
                 DolphyXAppShell(
                     viewModel = viewModel,
-                    onRequestPermissions = ::requestHardwarePermissions,
+                    onRequestPermissions = ::withHardwarePermissions,
                     onRecreateActivity = ::recreate,
                     initialRoute = widgetRoute,
                     onRouteConsumed = {
@@ -192,9 +209,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)?.let {
-            widgetRoute = it
-        }
+        intent.getStringExtra(com.aegissoft.dolphyx.ui.widget.DolphyXQuickWidgetProvider.EXTRA_ROUTE)
+            ?.takeIf { DolphyRoutes.isKnown(it) }
+            ?.let { widgetRoute = it }
         handleNfcIntent(intent)
     }
 
@@ -206,25 +223,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestHardwarePermissions() {
-        val permissions = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(Manifest.permission.BLUETOOTH_SCAN)
-                add(Manifest.permission.BLUETOOTH_CONNECT)
-            }
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
+    /**
+     * Runs [action] once the Bluetooth permissions are held, requesting them first
+     * when needed. The old flow fired the action immediately and the dialog arrived
+     * afterwards, so the first tap did nothing after the user granted access.
+     */
+    private fun withHardwarePermissions(action: () -> Unit) {
+        val missing = missingBlePermissions()
+        if (missing.isEmpty()) {
+            action()
+            return
         }
-        permissionLauncher.launch(permissions.toTypedArray())
+        pendingPermissionAction = action
+        val request = missing.toMutableList()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            request += Manifest.permission.POST_NOTIFICATIONS
+        }
+        permissionLauncher.launch(request.toTypedArray())
+    }
+
+    private fun missingBlePermissions(): List<String> {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            listOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_ADVERTISE,
+            )
+        } else {
+            listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        return required.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
     }
 }
 
 @Composable
 private fun DolphyXAppShell(
     viewModel: DolphyXViewModel,
-    onRequestPermissions: () -> Unit,
+    onRequestPermissions: (() -> Unit) -> Unit,
     onRecreateActivity: () -> Unit,
     initialRoute: String?,
     onRouteConsumed: () -> Unit,

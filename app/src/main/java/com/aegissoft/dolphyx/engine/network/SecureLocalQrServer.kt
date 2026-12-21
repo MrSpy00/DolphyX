@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
@@ -20,6 +21,9 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ServerState(
     val isRunning: Boolean,
@@ -27,9 +31,18 @@ data class ServerState(
     val port: Int,
     val shareUrl: String?,
     val token: String?,
-    val requestCount: Int
+    val requestCount: Int,
+    val error: String? = null,
 )
 
+/**
+ * Loopback (or explicit LAN) HTTP server that renders one text payload for a device
+ * that scanned the on-screen QR code.
+ *
+ * Hardening: the client count is capped, every live socket is tracked so [stop]
+ * really disconnects them, request lines and header counts are bounded, and the
+ * request counter is updated atomically instead of read-modify-write.
+ */
 class SecureLocalQrServer {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,6 +55,10 @@ class SecureLocalQrServer {
     @Volatile
     private var activeToken: String = ""
 
+    private val clients: MutableSet<Socket> =
+        Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
+    private val clientCount = AtomicInteger(0)
+
     private val _state = MutableStateFlow(
         ServerState(
             isRunning = false,
@@ -49,75 +66,114 @@ class SecureLocalQrServer {
             port = 0,
             shareUrl = null,
             token = null,
-            requestCount = 0
-        )
+            requestCount = 0,
+            error = null,
+        ),
     )
     val state: StateFlow<ServerState> = _state.asStateFlow()
 
     fun startTextShare(text: String, bindLan: Boolean = false, lanIp: String? = null) {
         stop()
-        val bindHost = if (bindLan && !lanIp.isNullOrBlank()) lanIp.trim() else LOOPBACK_HOST
+        val requested = lanIp?.trim().orEmpty()
+        val bindHost = if (bindLan && requested.isNotEmpty() && LocalNetwork.isPrivateHost(requested)) {
+            requested
+        } else {
+            LOOPBACK_HOST
+        }
         val token = generateTokenHex()
         sharedText = text
         activeToken = token
 
-        try {
-            val socket = ServerSocket(0, 16, InetAddress.getByName(bindHost))
-            serverSocket = socket
-            val boundPort = socket.localPort
-            val shareUrl = "http://$bindHost:$boundPort/share?token=$token"
+        val socket = try {
+            ServerSocket(0, 16, InetAddress.getByName(bindHost))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start SecureLocalQrServer on $bindHost", e)
+            activeToken = ""
+            sharedText = ""
             _state.value = ServerState(
-                isRunning = true,
-                bindHost = bindHost,
-                port = boundPort,
-                shareUrl = shareUrl,
-                token = token,
-                requestCount = 0
+                isRunning = false,
+                bindHost = LOOPBACK_HOST,
+                port = 0,
+                shareUrl = null,
+                token = null,
+                requestCount = 0,
+                error = e.message,
             )
-            acceptJob = scope.launch {
-                while (isActive && !socket.isClosed) {
+            return
+        }
+
+        serverSocket = socket
+        val boundPort = socket.localPort
+        val hostForUrl = LocalNetwork.urlHost(bindHost)
+        _state.value = ServerState(
+            isRunning = true,
+            bindHost = bindHost,
+            port = boundPort,
+            shareUrl = "http://$hostForUrl:$boundPort/share?token=$token",
+            token = token,
+            requestCount = 0,
+            error = null,
+        )
+        acceptJob = scope.launch {
+            while (isActive && !socket.isClosed) {
+                val client = try {
+                    socket.accept()
+                } catch (e: Exception) {
+                    if (!socket.isClosed) Log.w(TAG, "Accept loop error", e)
+                    break
+                }
+                if (clientCount.get() >= MAX_CLIENTS) {
+                    runCatching {
+                        client.getOutputStream().write(
+                            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                .toByteArray(StandardCharsets.US_ASCII),
+                        )
+                    }
+                    runCatching { client.close() }
+                    continue
+                }
+                clientCount.incrementAndGet()
+                clients.add(client)
+                launch {
                     try {
-                        val client = socket.accept()
-                        launch { handleClient(client) }
-                    } catch (e: Exception) {
-                        if (!socket.isClosed) {
-                            Log.w(TAG, "Accept loop error", e)
-                        }
-                        break
+                        handleClient(client)
+                    } finally {
+                        clients.remove(client)
+                        clientCount.decrementAndGet()
                     }
                 }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start SecureLocalQrServer on $bindHost", e)
-            stop()
         }
     }
 
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
-        try {
-            serverSocket?.close()
-        } catch (e: Exception) {
-            Log.w(TAG, "Error closing ServerSocket", e)
-        }
+        runCatching { serverSocket?.close() }
         serverSocket = null
+        clients.forEach { runCatching { it.close() } }
+        clients.clear()
+        clientCount.set(0)
         activeToken = ""
+        sharedText = ""
         _state.value = ServerState(
             isRunning = false,
             bindHost = LOOPBACK_HOST,
             port = 0,
             shareUrl = null,
             token = null,
-            requestCount = 0
+            requestCount = 0,
+            error = null,
         )
     }
 
     private fun handleClient(client: Socket) {
         client.use { socket ->
-            socket.soTimeout = 5000
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
-            val requestLine = reader.readLine() ?: return
+            socket.soTimeout = SOCKET_TIMEOUT_MS
+            val reader = BufferedReader(
+                InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1),
+            )
+            val requestLine = reader.readLine()?.take(MAX_REQUEST_LINE) ?: return
             val parts = requestLine.split(' ')
             if (parts.size < 2) {
                 writeResponse(socket, 400, "Bad Request", "text/plain", "Bad Request")
@@ -126,7 +182,8 @@ class SecureLocalQrServer {
 
             val rawTarget = parts[1]
             val headers = mutableMapOf<String, String>()
-            while (true) {
+            var headerCount = 0
+            while (headerCount < MAX_HEADERS) {
                 val line = reader.readLine() ?: break
                 if (line.isEmpty()) break
                 val colon = line.indexOf(':')
@@ -134,6 +191,7 @@ class SecureLocalQrServer {
                     headers[line.substring(0, colon).trim().lowercase()] =
                         line.substring(colon + 1).trim()
                 }
+                headerCount++
             }
 
             val expected = activeToken
@@ -155,8 +213,7 @@ class SecureLocalQrServer {
                 return
             }
 
-            val current = _state.value
-            _state.value = current.copy(requestCount = current.requestCount + 1)
+            _state.update { it.copy(requestCount = it.requestCount + 1) }
 
             val escaped = escapeHtml(sharedText)
             val html = """
@@ -187,7 +244,7 @@ class SecureLocalQrServer {
         status: Int,
         reason: String,
         contentType: String,
-        body: String
+        body: String,
     ) {
         val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
         val writer = OutputStreamWriter(socket.getOutputStream(), StandardCharsets.US_ASCII)
@@ -216,6 +273,10 @@ class SecureLocalQrServer {
 
     companion object {
         private const val TAG = "SecureLocalQrServer"
+        private const val MAX_CLIENTS = 4
+        private const val MAX_HEADERS = 32
+        private const val MAX_REQUEST_LINE = 2048
+        private const val SOCKET_TIMEOUT_MS = 5000
         private val LOOPBACK_HOST: String = DolphyXConfig.localBindHost
         private val SAFE_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
 
@@ -241,4 +302,3 @@ class SecureLocalQrServer {
         }
     }
 }
-

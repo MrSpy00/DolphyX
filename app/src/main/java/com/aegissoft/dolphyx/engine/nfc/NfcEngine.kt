@@ -4,16 +4,23 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.nfc.NdefMessage
+import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.launch
 
 data class ScannedNfcTag(
     val uidHex: String,
@@ -21,8 +28,11 @@ data class ScannedNfcTag(
     val ndefText: String,
     val sizeBytes: Int,
     val isWritable: Boolean,
-    val timestampMillis: Long
+    val timestampMillis: Long,
 )
+
+/** Result of an armed write, surfaced by the NFC screen. */
+data class NfcWriteResult(val success: Boolean, val message: String, val timeMillis: Long)
 
 class NfcEngine(private val context: Context) {
 
@@ -35,11 +45,17 @@ class NfcEngine(private val context: Context) {
         }
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingWrite = AtomicReference<((Tag) -> Result<String>)?>(null)
+
     private val _lastTag = MutableStateFlow<ScannedNfcTag?>(null)
     val lastTag: StateFlow<ScannedNfcTag?> = _lastTag.asStateFlow()
 
     private val _lastRawTag = MutableStateFlow<Tag?>(null)
     val lastRawTag: StateFlow<Tag?> = _lastRawTag.asStateFlow()
+
+    private val _writeResult = MutableStateFlow<NfcWriteResult?>(null)
+    val writeResult: StateFlow<NfcWriteResult?> = _writeResult.asStateFlow()
 
     fun isNfcSupported(): Boolean = adapter != null
 
@@ -62,12 +78,10 @@ class NfcEngine(private val context: Context) {
             nfcAdapter.enableReaderMode(
                 activity,
                 { tag ->
-                    if (tag != null) {
-                        parseTag(tag, null)
-                    }
+                    if (tag != null) parseTag(tag)
                 },
                 flags,
-                Bundle()
+                Bundle(),
             )
         } catch (e: Exception) {
             Log.w(TAG, "enableReaderMode failed", e)
@@ -83,26 +97,69 @@ class NfcEngine(private val context: Context) {
         }
     }
 
-    fun handleIntent(intent: Intent?): ScannedNfcTag? {
-        if (intent == null) return null
-        val action = intent.action ?: return null
-        if (action != NfcAdapter.ACTION_NDEF_DISCOVERED &&
-            action != NfcAdapter.ACTION_TECH_DISCOVERED &&
-            action != NfcAdapter.ACTION_TAG_DISCOVERED
-        ) {
-            return null
-        }
-        val tag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(NfcAdapter.EXTRA_TAG, Tag::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
-        } ?: return null
-        return parseTag(tag, intent)
+    /**
+     * Arms a write that runs against the next tag that enters the field. The UI no
+     * longer writes through a stale [Tag] handle from a card the user already lifted,
+     * which always failed with "Tag lost".
+     */
+    fun armWrite(action: (Tag) -> Result<String>) {
+        pendingWrite.set(action)
+        _writeResult.value = null
     }
 
-    fun parseTag(tag: Tag, intent: Intent? = null): ScannedNfcTag {
-        val uidHex = tag.id?.joinToString(":") { byte -> "%02X".format(byte) }.orEmpty()
+    fun cancelArmedWrite() {
+        pendingWrite.set(null)
+        _writeResult.value = null
+    }
+
+    fun hasArmedWrite(): Boolean = pendingWrite.get() != null
+
+    /**
+     * Non-blocking. NDEF reads talk to the tag over NFC and used to run on the main
+     * thread, freezing the UI for the whole exchange; the result now lands in the
+     * flows from [Dispatchers.IO].
+     */
+    fun parseTag(tag: Tag, intent: Intent? = null) {
+        scope.launch {
+            val scanned = runCatching { readTag(tag, intent) }
+                .getOrElse { error ->
+                    Log.w(TAG, "Reading tag failed", error)
+                    ScannedNfcTag(
+                        uidHex = uidOf(tag),
+                        techList = tag.techList?.map { it.substringAfterLast('.') }.orEmpty(),
+                        ndefText = "",
+                        sizeBytes = 0,
+                        isWritable = false,
+                        timestampMillis = System.currentTimeMillis(),
+                    )
+                }
+            _lastTag.value = scanned
+            _lastRawTag.value = tag
+            runArmedWrite(tag)
+        }
+    }
+
+    fun release() {
+        scope.cancel()
+        pendingWrite.set(null)
+    }
+
+    private fun runArmedWrite(tag: Tag) {
+        val action = pendingWrite.getAndSet(null) ?: return
+        val result = runCatching { action(tag) }.getOrElse { Result.failure(it) }
+        _writeResult.value = result.fold(
+            onSuccess = { NfcWriteResult(true, it, System.currentTimeMillis()) },
+            onFailure = {
+                NfcWriteResult(false, it.message ?: "Write failed", System.currentTimeMillis())
+            },
+        )
+    }
+
+    private fun uidOf(tag: Tag): String =
+        tag.id?.joinToString(":") { byte -> "%02X".format(byte) }.orEmpty().ifBlank { "UNKNOWN" }
+
+    private fun readTag(tag: Tag, intent: Intent?): ScannedNfcTag {
+        val uidHex = uidOf(tag)
         val techList = tag.techList?.map { it.substringAfterLast('.') }.orEmpty()
 
         var ndefText = ""
@@ -155,36 +212,35 @@ class NfcEngine(private val context: Context) {
             }
         }
 
-        val scanned = ScannedNfcTag(
-            uidHex = uidHex.ifBlank { "UNKNOWN" },
+        return ScannedNfcTag(
+            uidHex = uidHex,
             techList = techList,
             ndefText = ndefText,
             sizeBytes = sizeBytes,
             isWritable = isWritable,
-            timestampMillis = System.currentTimeMillis()
+            timestampMillis = System.currentTimeMillis(),
         )
-        _lastTag.value = scanned
-        _lastRawTag.value = tag
-        return scanned
     }
 
     private fun extractNdefText(message: NdefMessage): String {
         val parts = mutableListOf<String>()
         for (record in message.records) {
             val payload = record.payload ?: continue
-            if (record.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
-                record.type.contentEquals(android.nfc.NdefRecord.RTD_TEXT) &&
+            if (record.tnf == NdefRecord.TNF_WELL_KNOWN &&
+                record.type.contentEquals(NdefRecord.RTD_TEXT) &&
                 payload.isNotEmpty()
             ) {
                 val status = payload[0].toInt() and 0xFF
                 val langLength = status and 0x3F
                 val isUtf16 = (status and 0x80) != 0
                 if (1 + langLength <= payload.size) {
-                    val charset = if (isUtf16) StandardCharsets.UTF_16 else StandardCharsets.UTF_8
+                    // The RTD says UTF-16, which on NDEF is big-endian; decoding it as
+                    // little-endian produced mojibake for every non-ASCII tag.
+                    val charset = if (isUtf16) StandardCharsets.UTF_16BE else StandardCharsets.UTF_8
                     parts += String(payload, 1 + langLength, payload.size - 1 - langLength, charset)
                 }
-            } else if (record.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
-                record.type.contentEquals(android.nfc.NdefRecord.RTD_URI) &&
+            } else if (record.tnf == NdefRecord.TNF_WELL_KNOWN &&
+                record.type.contentEquals(NdefRecord.RTD_URI) &&
                 payload.isNotEmpty()
             ) {
                 val prefix = URI_PREFIXES.getOrElse(payload[0].toInt() and 0xFF) { "" }
@@ -192,16 +248,21 @@ class NfcEngine(private val context: Context) {
                 parts += prefix + body
             } else {
                 val text = String(payload, StandardCharsets.UTF_8).trim()
-                if (text.isNotEmpty()) {
-                    parts += text
+                val printable = text.count { !it.isISOControl() }
+                parts += if (text.isNotEmpty() && printable * 10 >= text.length * 9) {
+                    text
+                } else {
+                    // Binary payloads are shown as bounded hex instead of mojibake.
+                    payload.take(MAX_BINARY_BYTES).joinToString("") { "%02X".format(it) }
                 }
             }
         }
-        return parts.joinToString("\n").trim()
+        return parts.filter { it.isNotEmpty() }.joinToString("\n").trim()
     }
 
     companion object {
         private const val TAG = "DolphyXNfcEngine"
+        private const val MAX_BINARY_BYTES = 64
 
         private val URI_PREFIXES = listOf(
             "", "http://www.", "https://www.", "http://", "https://",
@@ -210,8 +271,7 @@ class NfcEngine(private val context: Context) {
             "news:", "telnet://", "imap:", "rtsp://", "urn:", "pop:",
             "sip:", "sips:", "tftp:", "btspp://", "btl2cap://", "btgoep://",
             "tcpobex://", "irdaobex://", "file://", "urn:epc:id:",
-            "urn:epc:tag:", "urn:epc:pat:", "urn:epc:raw:", "urn:epc:", "urn:nfc:"
+            "urn:epc:tag:", "urn:epc:pat:", "urn:epc:raw:", "urn:epc:", "urn:nfc:",
         )
     }
 }
-
